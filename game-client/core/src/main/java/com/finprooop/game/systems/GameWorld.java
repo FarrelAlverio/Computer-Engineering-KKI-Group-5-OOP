@@ -1,6 +1,7 @@
 package com.finprooop.game.systems;
 
 import com.finprooop.game.weapons.Instrument;
+import com.finprooop.game.powerups.PowerUp;
 
 public class GameWorld {
     private Instrument currentInstrument;
@@ -12,10 +13,22 @@ public class GameWorld {
         this.currentInstrument = instrument;
     }
 
+    public Instrument getCurrentInstrument() {
+        return currentInstrument;
+    }
+
     public void useInstrument() {
         if (currentInstrument != null) {
-            currentInstrument.use(this);
+            return;
         }
+        currentInstrument.use(this);
+    }
+
+    public void applyPowerUp(PowerUp powerUp) {
+        if (powerUp == null) {
+            return;
+        }
+        powerUp.apply(this);
     }
 
     public void fireNote() {
@@ -31,6 +44,9 @@ public class GameWorld {
     }
 
     public void boostSpeed(float multiplier, float seconds) {
+        if (multiplier <= 0f || seconds <= 0f) {
+            return;
+        }
         this.speedMultiplier = multiplier;
         this.speedTimer = seconds;
     }
@@ -40,12 +56,13 @@ public class GameWorld {
     }
 
     public void update(float delta) {
-        if (speedTimer > 0f) {
-            speedTimer -= delta;
-            if (speedTimer <= 0f) {
-                speedTimer = 0f;
-                speedMultiplier = 1f;
-            }
+        if (delta <= 0f || speedTimer <= 0f) {
+            return;
+        }
+        speedTimer -= delta;
+        if (speedTimer <= 0f) {
+            speedTimer = 0f;
+            speedMultiplier = 1f;
         }
     }
 
@@ -55,5 +72,13 @@ public class GameWorld {
 
     public float getPlayerVy() {
         return playerVy;
+    }
+
+    public float getSpeedTimer() {
+        return speedTimer;
+    }
+
+    public boolean isSpeedBoosted() {
+        return speedTimer > 0f;
     }
 }
