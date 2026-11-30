@@ -29,7 +29,7 @@ public class Main extends ApplicationAdapter {
         ScreenUtils.clear(0.15f, 0.15f, 0.20f, 1f);
 
         float delta = Math.min(com.badlogic.gdx.Gdx.graphics.getDeltaTime(), 0.033f);
-        player.update(delta, map.getFloor());
+        player.updateWithPlatforms(delta, map.getPlatforms());
 
         viewport.apply();
         shapes.setProjectionMatrix(viewport.getCamera().combined);
