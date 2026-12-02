@@ -26,6 +26,7 @@ public class Main extends ApplicationAdapter {
     private TextureRegion coinSprite;
     private TextureRegion eggSprite;
     private Hud hud;
+    private Arena arena;
     private Map map;
     private Player player;
     private Collectible[] collectibles;
@@ -42,6 +43,7 @@ public class Main extends ApplicationAdapter {
         coinSprite = new TextureRegion(new Texture("collectibles/coin.png"));
         eggSprite = new TextureRegion(new Texture("collectibles/easter_egg.png"));
         hud = new Hud();
+        arena = new Arena();
         map = new Map();
         player = new Player();
 
@@ -72,6 +74,16 @@ public class Main extends ApplicationAdapter {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         map.render(shapes);
         renderHazard();
+        for (Arena.Enemy enemy : arena.enemies) {
+            shapes.setColor(1f, enemy.shooter ? .55f : .1f, .1f, 1f);
+            shapes.rect(enemy.x, enemy.y, enemy.width, enemy.height);
+        }
+        shapes.setColor(1f, .2f, .2f, 1f);
+        for (Arena.Shot shot : arena.shots) shapes.rect(shot.x, shot.y, shot.width, shot.height);
+        if (arena.trumpet != null) {
+            shapes.setColor(.2f, 1f, .3f, 1f);
+            shapes.rect(arena.trumpet.x, arena.trumpet.y, arena.trumpet.width, arena.trumpet.height);
+        }
         player.render(shapes);
         shapes.end();
 
@@ -88,8 +100,22 @@ public class Main extends ApplicationAdapter {
     }
 
     private void update(float delta) {
+        if (arena.won) {
+            Gdx.graphics.setTitle("FinproOOP - Boss defeated! Press R to restart");
+            if (Gdx.input.isKeyJustPressed(Input.Keys.R)) {
+                dispose();
+                create();
+                resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+                health = MAX_HEALTH;
+                coins = eggs = 0;
+                invulnerability = 0f;
+                Gdx.graphics.setTitle("FinproOOP");
+            }
+            return;
+        }
         if (health == 0) {
             if (Gdx.input.isKeyJustPressed(Input.Keys.R)) {
+                arena = new Arena();
                 health = MAX_HEALTH;
                 invulnerability = 0f;
                 player.respawn(map.getFloor());
@@ -100,7 +126,9 @@ public class Main extends ApplicationAdapter {
         invulnerability = Math.max(0f, invulnerability - delta);
         player.updateWithPlatforms(delta, map.getPlatforms());
         player.writeBounds(playerBounds);
-        if (invulnerability == 0f && playerBounds.overlaps(hazard)) {
+        arena.step(delta, playerBounds);
+        boolean enemyHit = arena.hits(playerBounds);
+        if (invulnerability == 0f && (enemyHit || playerBounds.overlaps(hazard))) {
             health--;
             invulnerability = DAMAGE_COOLDOWN;
             return;

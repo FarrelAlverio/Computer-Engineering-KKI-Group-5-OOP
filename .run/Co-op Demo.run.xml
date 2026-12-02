@@ -1,0 +1,6 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Co-op Demo" type="GradleRunConfiguration" factoryName="Gradle">
+    <ExternalSystemSettings><option name="externalProjectPath" value="$PROJECT_DIR$/game-client" /><option name="externalSystemIdString" value="GRADLE" /><option name="taskNames"><list><option value=":lwjgl3:run" /></list></option></ExternalSystemSettings>
+    <method v="2" />
+  </configuration>
+</component>
