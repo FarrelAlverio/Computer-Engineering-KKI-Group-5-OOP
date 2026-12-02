@@ -98,7 +98,7 @@ public class Main extends ApplicationAdapter {
         }
 
         invulnerability = Math.max(0f, invulnerability - delta);
-        player.update(delta, map.getFloor());
+        player.updateWithPlatforms(delta, map.getPlatforms());
         player.writeBounds(playerBounds);
         if (invulnerability == 0f && playerBounds.overlaps(hazard)) {
             health--;
