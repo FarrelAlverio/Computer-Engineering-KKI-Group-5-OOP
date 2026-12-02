@@ -6,7 +6,8 @@ import com.badlogic.gdx.math.Rectangle;
 import java.util.List;
 
 public class Player {
-    private float x = 50;
+    private static final float START_X = 50;
+    private float x = START_X;
     private float y = 48;
     private final float width = 24;
     private final float height = 32;
@@ -94,6 +95,17 @@ public class Player {
         }
 
         x = Math.max(0, Math.min(x, 480 - width));
+    }
+
+    void writeBounds(Rectangle bounds) {
+        bounds.set(x, y, width, height);
+    }
+
+    void respawn(Rectangle floor) {
+        x = START_X;
+        y = floor.y + floor.height;
+        velocityY = 0;
+        grounded = true;
     }
 
     public void render(ShapeRenderer shapes) {
