@@ -1,3 +1,4 @@
+
 package com.finprooop.game;
 
 import com.badlogic.gdx.graphics.Texture;
@@ -7,6 +8,8 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Disposable;
 
 final class Hud implements Disposable {
+
+    private static final int MAX_EGGS = 5;
 
     private final BitmapFont font = new BitmapFont();
 
@@ -22,43 +25,64 @@ final class Hud implements Disposable {
     private final TextureRegion visibleFill =
         new TextureRegion(fill);
 
-    private static final int MAX_EGGS = 5;
-
     // Single-player HUD
-    void render(SpriteBatch batch, TextureRegion coin,
-                TextureRegion egg, int health,
-                int maxHealth, int coins, int eggs) {
+    void render(
+        SpriteBatch batch,
+        TextureRegion coin,
+        TextureRegion egg,
+        int health,
+        int maxHealth,
+        int coins,
+        int eggs
+    ) {
 
-        renderHealthBar(batch, "Player 1",
-            health, maxHealth, 10, 220);
+        renderHealthBar(
+            batch, "Player 1",
+            health, maxHealth, 10, 220
+        );
 
         renderCollectibles(batch, coin, egg, coins, eggs);
     }
 
     // Multiplayer HUD
-    void render(SpriteBatch batch, TextureRegion coin,
-                TextureRegion egg, int healthP1,
-                int healthP2, int maxHealth,
-                int coins, int eggs) {
+    void render(
+        SpriteBatch batch,
+        TextureRegion coin,
+        TextureRegion egg,
+        int healthP1,
+        int healthP2,
+        int maxHealth,
+        int coins,
+        int eggs
+    ) {
 
-        renderHealthBar(batch, "Player 1",
-            healthP1, maxHealth, 10, 220);
+        renderHealthBar(
+            batch, "Player 1",
+            healthP1, maxHealth, 10, 220
+        );
 
-        renderHealthBar(batch, "Player 2",
-            healthP2, maxHealth, 310, 220);
+        renderHealthBar(
+            batch, "Player 2",
+            healthP2, maxHealth, 310, 220
+        );
 
         renderCollectibles(batch, coin, egg, coins, eggs);
     }
 
-    // Health bar rendering
+    // Reusable health bar
     private void renderHealthBar(
-        SpriteBatch batch, String playerName,
-        int health, int maxHealth, float x, float y
+        SpriteBatch batch,
+        String playerName,
+        int health,
+        int maxHealth,
+        float x,
+        float y
     ) {
 
         font.draw(batch, playerName, x, y + 47);
 
         batch.draw(heart, x, y + 3, 18, 16);
+
         batch.draw(frame, x + 22, y, 88, 24);
 
         float healthFraction = maxHealth > 0
@@ -73,7 +97,9 @@ final class Hud implements Disposable {
         if (visibleWidth > 0) {
 
             visibleFill.setRegion(
-                0, 0, visibleWidth, fill.getHeight()
+                0, 0,
+                visibleWidth,
+                fill.getHeight()
             );
 
             batch.draw(
@@ -85,12 +111,15 @@ final class Hud implements Disposable {
             );
         }
 
-        font.draw(batch,
-            health + " / " + maxHealth,
-            x + 116, y + 18);
+        font.draw(
+            batch,
+            health + "/" + maxHealth,
+            x + 116,
+            y + 18
+        );
     }
 
-    // Coin and Easter Egg counters
+    // Coin and Easter Egg display
     private void renderCollectibles(
         SpriteBatch batch,
         TextureRegion coin,
@@ -99,32 +128,40 @@ final class Hud implements Disposable {
         int eggs
     ) {
 
-        batch.draw(coin, 180, 242, 16, 16);
+        batch.draw(coin, 180, 210, 16, 16);
 
-        font.draw(batch,
-            "Coins: " + coins,
-            200, 257);
+        font.draw(
+            batch,
+            String.valueOf(coins),
+            200, 224
+        );
 
-        batch.draw(egg, 180, 217, 15, 18);
+        batch.draw(egg, 245, 209, 15, 18);
 
-        font.draw(batch,
-            "Eggs: " + eggs + "/" + MAX_EGGS,
-            200, 232);
+        font.draw(
+            batch,
+            eggs + "/" + MAX_EGGS,
+            265, 224
+        );
 
         if (eggs >= MAX_EGGS) {
 
-            font.draw(batch,
+            font.draw(
+                batch,
                 "MISSION COMPLETED!",
-                170, 195);
+                165, 185
+            );
         }
     }
 
     // Game over display
     void renderGameOver(SpriteBatch batch) {
 
-        font.draw(batch,
+        font.draw(
+            batch,
             "Out of health. Press R to retry.",
-            132, 172);
+            132, 172
+        );
     }
 
     @Override

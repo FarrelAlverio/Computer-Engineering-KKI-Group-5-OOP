@@ -1,3 +1,4 @@
+
 package com.finprooop.game;
 
 import com.badlogic.gdx.ApplicationAdapter;
@@ -16,11 +17,14 @@ import static com.finprooop.game.Collectible.Kind.EASTER_EGG;
 
 public class Main extends ApplicationAdapter {
 
-    private static final int MAX_HEALTH = 5;
+    private static final int MAX_EGGS = 5;
     private static final float DAMAGE_COOLDOWN = 1f;
 
     private final Rectangle playerBounds = new Rectangle();
-    private final Rectangle hazard = new Rectangle(254, 48, 28, 14);
+    private final Rectangle player2Bounds = new Rectangle();
+
+    private final Rectangle hazard =
+        new Rectangle(254, 48, 28, 14);
 
     private FitViewport viewport;
     private ShapeRenderer shapes;
@@ -31,19 +35,23 @@ public class Main extends ApplicationAdapter {
 
     private Hud hud;
     private Map map;
+
     private Player player;
+    private Player player2;
 
     private Collectible[] collectibles;
 
-    private int health = MAX_HEALTH;
     private int coins = 0;
     private int eggs = 0;
 
-    private float invulnerability;
+    private float invulnerability = 0f;
+    private float invulnerabilityP2 = 0f;
 
     @Override
     public void create() {
+
         viewport = new FitViewport(480, 270);
+
         shapes = new ShapeRenderer();
         batch = new SpriteBatch();
 
@@ -57,32 +65,66 @@ public class Main extends ApplicationAdapter {
 
         hud = new Hud();
         map = new Map();
-        player = new Player();
 
+        initializePlayers();
         initializeCollectibles();
     }
 
+    // Initialize Player 1 and Player 2
+
+    private void initializePlayers() {
+
+        player = new Player(
+            50, 48,
+            Input.Keys.A,
+            Input.Keys.D,
+            Input.Keys.SPACE
+        );
+
+        player2 = new Player(
+            400, 48,
+            Input.Keys.LEFT,
+            Input.Keys.RIGHT,
+            Input.Keys.UP
+        );
+    }
+
+    // Initialize coins and Easter Eggs
+
     private void initializeCollectibles() {
+
         collectibles = new Collectible[] {
+
+            // Coins
+
             new Collectible(COIN, 106, 54, 14, 14),
             new Collectible(COIN, 155, 54, 14, 14),
             new Collectible(COIN, 225, 101, 14, 14),
             new Collectible(COIN, 304, 54, 14, 14),
             new Collectible(COIN, 416, 54, 14, 14),
 
+            // Easter Egg mission
+
+            new Collectible(EASTER_EGG, 85, 54, 15, 18),
             new Collectible(EASTER_EGG, 181, 113, 15, 18),
-            new Collectible(EASTER_EGG, 378, 114, 15, 18)
+            new Collectible(EASTER_EGG, 280, 54, 15, 18),
+            new Collectible(EASTER_EGG, 378, 114, 15, 18),
+            new Collectible(EASTER_EGG, 450, 54, 15, 18)
         };
     }
 
     @Override
     public void resize(int width, int height) {
+
         viewport.update(width, height, true);
     }
 
     @Override
     public void render() {
-        ScreenUtils.clear(0.15f, 0.15f, 0.20f, 1f);
+
+        ScreenUtils.clear(
+            0.15f, 0.15f, 0.20f, 1f
+        );
 
         float delta = Math.min(
             Gdx.graphics.getDeltaTime(), 0.033f
@@ -98,9 +140,21 @@ public class Main extends ApplicationAdapter {
 
         shapes.begin(ShapeRenderer.ShapeType.Filled);
 
+        // Render game environment
+
         map.render(shapes);
+
         renderHazard();
-        player.render(shapes);
+
+        // Render both players
+
+        if (player.isAlive()) {
+            player.render(shapes);
+        }
+
+        if (player2.isAlive()) {
+            player2.render(shapes);
+        }
 
         shapes.end();
 
@@ -110,71 +164,137 @@ public class Main extends ApplicationAdapter {
 
         batch.begin();
 
+        // Render collectibles
+
         for (Collectible item : collectibles) {
-            item.render(batch, coinSprite, eggSprite);
+
+            item.render(
+                batch,
+                coinSprite,
+                eggSprite
+            );
         }
+
+        // Multiplayer HUD
 
         hud.render(
             batch,
             coinSprite,
             eggSprite,
-            health,
-            MAX_HEALTH,
+            player.getHealth(),
+            player2.getHealth(),
+            player.getMaxHealth(),
             coins,
             eggs
         );
 
-        if (health == 0) {
+        // Game over condition
+
+        if (!player.isAlive() &&
+            !player2.isAlive()) {
+
             hud.renderGameOver(batch);
         }
 
         batch.end();
     }
 
+    // Main gameplay update
+
     private void update(float delta) {
 
-        if (health == 0) {
+        // Restart when both players are defeated
+
+        if (!player.isAlive() &&
+            !player2.isAlive()) {
 
             if (Gdx.input.isKeyJustPressed(Input.Keys.R)) {
 
-                health = MAX_HEALTH;
-                invulnerability = 0f;
-
-                coins = 0;
-                eggs = 0;
-
-                player.respawn(map.getFloor());
-
-                initializeCollectibles();
+                restartGame();
             }
 
             return;
         }
 
+        // Independent damage cooldown
+
         invulnerability = Math.max(
-            0f, invulnerability - delta
+            0f,
+            invulnerability - delta
         );
 
-        player.update(delta, map.getFloor());
-        player.writeBounds(playerBounds);
+        invulnerabilityP2 = Math.max(
+            0f,
+            invulnerabilityP2 - delta
+        );
 
-        // Player damage detection
+        // Player 1 movement and damage
 
-        if (invulnerability == 0f
-            && playerBounds.overlaps(hazard)) {
+        if (player.isAlive()) {
 
-            health--;
-            invulnerability = DAMAGE_COOLDOWN;
+            player.update(delta, map.getFloor());
 
-            return;
+            player.writeBounds(playerBounds);
+
+            if (invulnerability == 0f &&
+                playerBounds.overlaps(hazard)) {
+
+                player.takeDamage(1);
+
+                invulnerability = DAMAGE_COOLDOWN;
+            }
         }
 
-        // Collectible collision detection
+        // Player 2 movement and damage
+
+        if (player2.isAlive()) {
+
+            player2.update(delta, map.getFloor());
+
+            player2.writeBounds(player2Bounds);
+
+            if (invulnerabilityP2 == 0f &&
+                player2Bounds.overlaps(hazard)) {
+
+                player2.takeDamage(1);
+
+                invulnerabilityP2 = DAMAGE_COOLDOWN;
+            }
+        }
+
+        // Shared collectible system
+
+        updateCollectibles();
+    }
+
+    // Collectible collision detection
+
+    private void updateCollectibles() {
 
         for (Collectible item : collectibles) {
 
-            Collectible.Kind collected =
-                item.tryCollect(playerBounds);
+            Collectible.Kind collected = null;
+
+            // Check Player 1 collision
+
+            if (player.isAlive()) {
+
+                collected = item.tryCollect(
+                    playerBounds
+                );
+            }
+
+            // Check Player 2 collision
+
+            if (collected == null &&
+                player2.isAlive()) {
+
+                collected = item.tryCollect(
+                    player2Bounds
+                );
+            }
+
+            // Increase collectible counters
 
             if (collected == COIN) {
 
@@ -186,24 +306,56 @@ public class Main extends ApplicationAdapter {
 
             } else if (collected == EASTER_EGG) {
 
-                eggs++;
+                if (eggs < MAX_EGGS) {
 
-                System.out.println(
-                    "Easter Eggs collected: " + eggs
-                );
+                    eggs++;
+
+                    System.out.println(
+                        "Easter Eggs: " +
+                            eggs + "/" + MAX_EGGS
+                    );
+
+                    if (eggs == MAX_EGGS) {
+
+                        System.out.println(
+                            "MISSION COMPLETED!"
+                        );
+                    }
+                }
             }
         }
     }
 
+    // Restart gameplay
+
+    private void restartGame() {
+
+        player.respawn(map.getFloor());
+        player2.respawn(map.getFloor());
+
+        coins = 0;
+        eggs = 0;
+
+        invulnerability = 0f;
+        invulnerabilityP2 = 0f;
+
+        initializeCollectibles();
+    }
+
+    // Render hazard
+
     private void renderHazard() {
 
-        shapes.setColor(0.95f, 0.33f, 0.39f, 1f);
+        shapes.setColor(
+            0.95f, 0.33f, 0.39f, 1f
+        );
 
         float spikeWidth = hazard.width / 2;
 
         for (int spike = 0; spike < 2; spike++) {
 
-            float left = hazard.x + spike * spikeWidth;
+            float left =
+                hazard.x + spike * spikeWidth;
 
             shapes.triangle(
                 left,
@@ -215,6 +367,8 @@ public class Main extends ApplicationAdapter {
             );
         }
     }
+
+    // Release resources
 
     @Override
     public void dispose() {
