@@ -47,7 +47,7 @@ public class Player {
         x = Math.max(0, Math.min(x, 480 - width));
     }
 
-    void writeBounds(Rectangle bounds) {
+    Public void writeBounds(Rectangle bounds) {
         bounds.set(x, y, width, height);
     }
 
@@ -61,5 +61,13 @@ public class Player {
     public void render(ShapeRenderer shapes) {
         shapes.setColor(1f, 0.85f, 0.2f, 1f);
         shapes.rect(x, y, width, height);
+    }
+
+    public int getCoinCount() {
+        return coinCount;
+    }
+
+    public int getHealth() {
+        return health;
     }
 }

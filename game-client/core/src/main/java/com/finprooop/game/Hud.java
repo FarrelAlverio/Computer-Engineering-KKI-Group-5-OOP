@@ -43,4 +43,10 @@ final class Hud implements Disposable {
         fill.dispose();
         heart.dispose();
     }
+
+    public void render (SpriteBatch batch, Player player) {
+        font.draw(btach, "Coins: " + player.getCoinCount(), 20 , 450);
+        font.draw(batch, "Health: " + player.getHealth(), 20, 420);
+    }
+
 }

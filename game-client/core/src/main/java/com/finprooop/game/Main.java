@@ -10,6 +10,7 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.badlogic.gdx.math.Rectangle;
 
 import static com.finprooop.game.Collectible.Kind.COIN;
 import static com.finprooop.game.Collectible.Kind.EASTER_EGG;
@@ -28,6 +29,9 @@ public class Main extends ApplicationAdapter {
     private Hud hud;
     private Map map;
     private Player player;
+    private Coin coin;
+    private final Rectangle playerBounds = new Rectangle();
+    private int coinCount;
     private Collectible[] collectibles;
     private int health = MAX_HEALTH;
     private int coins;
@@ -73,6 +77,7 @@ public class Main extends ApplicationAdapter {
         map.render(shapes);
         renderHazard();
         player.render(shapes);
+        coin.render(shapes);
         shapes.end();
 
         batch.setProjectionMatrix(viewport.getCamera().combined);
@@ -99,6 +104,13 @@ public class Main extends ApplicationAdapter {
 
         invulnerability = Math.max(0f, invulnerability - delta);
         player.update(delta, map.getFloor());
+        player.writeBounds(playerBounds);
+
+        if (coin.collectIfOverlapping(playerBounds)) {
+            coinCount++;
+            System.out.println("Coins collected: " + coinCount);
+        }
+
         player.writeBounds(playerBounds);
         if (invulnerability == 0f && playerBounds.overlaps(hazard)) {
             health--;

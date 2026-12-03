@@ -14,7 +14,7 @@ Players must jump between rooftops, avoid obstacles, collect items, and defeat e
 - **Power-ups** - Gain temporary abilities such as Speed Boost and Spring Jump.
 - **Collectibles** - Collect coins, Easter Eggs, and other useful items.
 - **Combat System** - Fight enemies and face a final boss before reaching the ending.
-
+![img.png](img.png)
 ## 🕹️ Controls
 
 | Key | Action |
