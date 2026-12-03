@@ -86,6 +86,14 @@ final class Arena {
         }
     }
 
+    void damageEnemies(Rectangle attackBounds) {
+        for (Enemy enemy : enemies) {
+            if (enemy.hp > 0 && enemy.overlaps(attackBounds)) {
+                enemy.hp--;
+            }
+        }
+    }
+
     boolean hits(Rectangle player) {
         boolean hit = shots.removeIf(shot -> shot.overlaps(player));
         for (Enemy enemy : enemies) if (enemy.overlaps(player)) return true;
