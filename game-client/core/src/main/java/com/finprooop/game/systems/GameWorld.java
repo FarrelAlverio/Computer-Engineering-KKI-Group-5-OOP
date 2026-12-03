@@ -18,7 +18,7 @@ public class GameWorld {
     }
 
     public void useInstrument() {
-        if (currentInstrument != null) {
+        if (currentInstrument == null) {
             return;
         }
         currentInstrument.use(this);
