@@ -9,6 +9,7 @@ import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
@@ -18,12 +19,15 @@ import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.Touchable;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
+import com.badlogic.gdx.scenes.scene2d.ui.TextField;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Scaling;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.finprooop.game.cloud.CloudAccountService;
+import com.finprooop.game.cloud.GameProgress;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -71,6 +75,7 @@ public final class YeezkiMenu extends Game {
     }
     private void startGame() {
         if (!selection.allReady()) return;
+        CloudAccountService.get().clearLoadedProgress();
         com.finprooop.game.StageVisuals.configure(
             selection.playerCount(),
             selection.characterIndex(0),
@@ -116,6 +121,7 @@ public final class YeezkiMenu extends Game {
             frame=next; frameIndex=index;
         }
         void resetLayout() {
+            stage.setKeyboardFocus(null);
             stage.clear();
             movie=new Image(new TextureRegion(frame)); movie.setScaling(Scaling.stretch);
             movie.setBounds(0,0,W,H); movie.setTouchable(Touchable.disabled); stage.addActor(movie);
@@ -139,6 +145,39 @@ public final class YeezkiMenu extends Game {
             Label a=new Label(value,new Label.LabelStyle(font,color));
             a.setFontScale(scale); a.setAlignment(Align.center); a.setBounds(x,y,w,h);
             a.setTouchable(Touchable.disabled); stage.addActor(a); return a;
+        }
+        TextureRegionDrawable solidDrawable(String key,Color color) {
+            Texture texture=textures.get(key);
+            if(texture==null) {
+                Pixmap pixel=new Pixmap(1,1,Pixmap.Format.RGBA8888);
+                pixel.setColor(color); pixel.fill();
+                texture=new Texture(pixel); pixel.dispose();
+                textures.put(key,texture);
+            }
+            return new TextureRegionDrawable(new TextureRegion(texture));
+        }
+        TextField.TextFieldStyle textFieldStyle() {
+            TextField.TextFieldStyle style=new TextField.TextFieldStyle();
+            style.font=font;
+            style.fontColor=WHITE;
+            style.focusedFontColor=WHITE;
+            style.background=solidDrawable("field-background",Color.valueOf("382B50"));
+            style.focusedBackground=solidDrawable("field-focus-background",Color.valueOf("49365F"));
+            style.cursor=solidDrawable("field-cursor",GOLD);
+            style.selection=solidDrawable("field-selection",Color.valueOf("84699B"));
+            style.messageFont=font;
+            style.messageFontColor=SOFT;
+            return style;
+        }
+        TextField textField(String message,float x,float y,float w,float h,boolean password) {
+            TextField field=new TextField("",textFieldStyle());
+            field.setMessageText(message);
+            field.setPasswordMode(password);
+            field.setPasswordCharacter('*');
+            field.setBounds(x,y,w,h);
+            field.setFocusTraversal(true);
+            stage.addActor(field);
+            return field;
         }
         void action(Actor a,Runnable callback) {
             a.setTouchable(Touchable.enabled);
@@ -177,11 +216,116 @@ public final class YeezkiMenu extends Game {
             // The real START button is baked into the video. No duplicate image button.
             hit(455,0,370,118,this::advance);
         }
-        void advance(){selection.reset();navigate(new ModePage());}
+        void advance(){selection.reset();navigate(new AccountPage());}
         @Override public void render(float delta){
             if(Gdx.input.isKeyJustPressed(Input.Keys.ENTER)){advance();return;}
             super.render(delta);
         }
+    }
+    private final class AccountPage extends Page {
+        private enum Form { NONE, LOGIN, REGISTER }
+        private Form form=Form.NONE;
+        private Label status;
+        private TextField usernameField,emailField,passwordField;
+        AccountPage(){super(BG);rebuild();}
+        void rebuild(){
+            resetLayout();
+            heading(form==Form.NONE?"CLOUD ACCOUNT":form==Form.LOGIN?"LOGIN":"CREATE ACCOUNT",
+                form==Form.NONE?"SIGN IN TO SAVE YOUR GAME PROGRESS ONLINE":"ENTER YOUR ACCOUNT DETAILS");
+            status=text(CloudAccountService.get().isSignedIn()
+                ? "SIGNED IN AS "+CloudAccountService.get().getUsername()
+                : "GUEST PLAY IS AVAILABLE", 180, 527, 920, 44, SOFT, .43f);
+            if(form==Form.NONE) {
+                button("LOGIN","gold",190,400,390,76,.58f,()->openForm(Form.LOGIN));
+                button("REGISTER","rose",700,400,390,76,.58f,()->openForm(Form.REGISTER));
+                button("LOAD SAVED PROGRESS","nav",190,298,900,70,.47f,this::loadSaved);
+                GameProgress loaded=CloudAccountService.get().getLoadedProgress();
+                button("RESUME SAVED GAME",loaded==null?"muted":"gold",190,205,430,72,.48f,this::resumeSaved);
+                button("NEW GAME / CONTINUE AS GUEST","rose",660,205,430,72,.43f,this::continueToModes);
+            } else {
+                if(form==Form.LOGIN) {
+                    text("EMAIL",250,450,780,32,SOFT,.38f);
+                    emailField=textField("Email address",310,399,660,54,false);
+                    text("PASSWORD",250,354,780,32,SOFT,.38f);
+                    passwordField=textField("Password",310,303,660,54,true);
+                    stage.setKeyboardFocus(emailField);
+                    button("SIGN IN","gold",330,205,270,64,.47f,this::submitLogin);
+                    button("CANCEL","nav",680,205,270,64,.47f,this::cancelForm);
+                } else {
+                    text("USERNAME",250,463,780,30,SOFT,.36f);
+                    usernameField=textField("3-24 letters, numbers, or underscores",310,416,660,50,false);
+                    text("EMAIL",250,373,780,30,SOFT,.36f);
+                    emailField=textField("Email address",310,326,660,50,false);
+                    text("PASSWORD",250,283,780,30,SOFT,.36f);
+                    passwordField=textField("At least 8 characters",310,236,660,50,true);
+                    stage.setKeyboardFocus(usernameField);
+                    button("CREATE ACCOUNT","rose",315,133,300,62,.43f,this::submitRegistration);
+                    button("CANCEL","nav",665,133,300,62,.47f,this::cancelForm);
+                }
+            }
+            button("BACK","nav",40,30,170,58,.44f,()->{
+                if(form!=Form.NONE)cancelForm();
+                else navigate(new CoverPage());
+            });
+        }
+        void setStatus(String value){if(!disposed&&getScreen()==this)status.setText(value);}
+        void openForm(Form next){form=next;setStatus("GUEST PLAY IS AVAILABLE");rebuild();}
+        void cancelForm(){form=Form.NONE;rebuild();}
+        void submitLogin(){
+            String email=emailField.getText().trim();
+            String password=passwordField.getText();
+            if(email.isEmpty()||password.isEmpty()){setStatus("ENTER BOTH EMAIL AND PASSWORD");return;}
+            setStatus("SIGNING IN...");
+            CloudAccountService.get().login(email,password,result->{
+                if(disposed||getScreen()!=this)return;
+                if(result.succeeded()){form=Form.NONE;rebuild();setStatus("SIGNED IN AS "+result.value.username);}
+                else setStatus(result.error.toUpperCase(java.util.Locale.ROOT));
+            });
+        }
+        void submitRegistration(){
+            String username=usernameField.getText().trim();
+            String email=emailField.getText().trim();
+            String password=passwordField.getText();
+            if(username.isEmpty()||email.isEmpty()||password.isEmpty()){setStatus("COMPLETE ALL THREE FIELDS");return;}
+            setStatus("CREATING ACCOUNT...");
+            CloudAccountService.get().register(username,email,password,result->{
+                if(disposed||getScreen()!=this)return;
+                if(result.succeeded()){form=Form.NONE;rebuild();setStatus("ACCOUNT CREATED: "+result.value.username);}
+                else setStatus(result.error.toUpperCase(java.util.Locale.ROOT));
+            });
+        }
+        void loadSaved(){
+            if(!CloudAccountService.get().isSignedIn()){setStatus("SIGN IN BEFORE LOADING CLOUD PROGRESS");return;}
+            setStatus("LOADING CLOUD PROGRESS...");
+            CloudAccountService.get().loadProgress(result->{
+                if(disposed||getScreen()!=this)return;
+                if(result.succeeded()){setStatus("CLOUD PROGRESS LOADED");rebuild();}
+                else setStatus(result.error.toUpperCase(java.util.Locale.ROOT));
+            });
+        }
+        void resumeSaved(){
+            if(!CloudAccountService.get().isSignedIn()){setStatus("SIGN IN BEFORE RESUMING SAVED PROGRESS");return;}
+            GameProgress progress=CloudAccountService.get().getLoadedProgress();
+            if(progress==null){
+                setStatus("LOADING SAVED PROGRESS...");
+                CloudAccountService.get().loadProgress(result->{
+                    if(disposed||getScreen()!=this)return;
+                    if(result.succeeded())startSavedGame(result.value);
+                    else setStatus(result.error.toUpperCase(java.util.Locale.ROOT));
+                });
+                return;
+            }
+            startSavedGame(progress);
+        }
+        void startSavedGame(GameProgress progress){
+            int first=progress.characters!=null&&progress.characters.length>0?progress.characters[0]:0;
+            int second=progress.characters!=null&&progress.characters.length>1?progress.characters[1]:0;
+            com.finprooop.game.StageVisuals.configure(progress.playerCount,first,second);
+            menuActive=false;
+            if(music!=null){music.stop();music.dispose();music=null;}
+            navigate(new GameplayBridge());
+        }
+        void continueToModes(){CloudAccountService.get().clearLoadedProgress();selection.reset();navigate(new ModePage());}
     }
     private final class ModePage extends Page {
         ModePage(){super(BG);resetLayout(); heading("SELECT GAME MODE","CHOOSE YOUR CHRISTMAS ADVENTURE");
@@ -231,8 +375,13 @@ public final class YeezkiMenu extends Game {
     private final class GameplayBridge extends ScreenAdapter {
         private ApplicationListener gameplay;
         @Override public void show(){gameplay=gameplayFactory.get();
-            if (gameplay instanceof com.finprooop.game.Main)
-                ((com.finprooop.game.Main) gameplay).setExitToMenu(YeezkiMenu.this::create);
+            if (gameplay instanceof com.finprooop.game.Main) {
+                com.finprooop.game.Main main = (com.finprooop.game.Main) gameplay;
+                main.setExitToMenu(YeezkiMenu.this::create);
+                GameProgress loaded = CloudAccountService.get().getLoadedProgress();
+                main.setCloudProgressToResume(loaded);
+                if (loaded != null) CloudAccountService.get().clearLoadedProgress();
+            }
             gameplay.create();}
         @Override public void render(float delta){gameplay.render();}
         @Override public void resize(int w,int h){if(gameplay!=null)gameplay.resize(w,h);}

@@ -17,6 +17,7 @@ public final class StageVisuals implements Disposable {
     private float time;
     private int stage;
     public static void configure(int count,int p1,int p2){playerCount=count==1?1:2; selected[0]=Math.floorMod(p1,5);selected[1]=Math.floorMod(p2,5);}
+    public static int selectedCharacter(int player){return selected[Math.max(0,Math.min(1,player))];}
     public StageVisuals(){
         for(int i=0;i<playerCount;i++){players[i]=new Texture(Gdx.files.internal(MenuSelection.characterAssetForIndex(selected[i])));players[i].setFilter(Texture.TextureFilter.Nearest,Texture.TextureFilter.Nearest);}
         // Main loads the initial stage.

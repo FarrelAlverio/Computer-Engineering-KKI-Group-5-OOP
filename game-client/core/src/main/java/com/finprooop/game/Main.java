@@ -16,6 +16,8 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.finprooop.game.cloud.CloudAccountService;
+import com.finprooop.game.cloud.GameProgress;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -81,9 +83,14 @@ public class Main extends ApplicationAdapter {
     private Texture pauseTexture, resumeTexture, restartTexture, exitTexture;
     private boolean paused, exitPending;
     private Runnable exitToMenu;
+    private GameProgress cloudProgressToResume;
 
     public void setExitToMenu(Runnable callback) {
         exitToMenu = callback;
+    }
+
+    public void setCloudProgressToResume(GameProgress progress) {
+        cloudProgressToResume = progress;
     }
 
     @Override
@@ -126,6 +133,28 @@ public class Main extends ApplicationAdapter {
             gameplayMusic.play();
         }
         resetRound();
+        if (cloudProgressToResume != null) restoreCloudProgress(cloudProgressToResume);
+    }
+
+    private void restoreCloudProgress(GameProgress progress) {
+        currentStage = Math.max(1, Math.min(LAST_STAGE, progress.currentStage));
+        playerCount = progress.playerCount == 2 ? 2 : 1;
+        coins = Math.max(0, progress.coins);
+        targetEggs = Math.max(1, progress.targetEggs);
+        loadStage(currentStage, false);
+        eggs = Math.max(0, Math.min(targetEggs, progress.eggs));
+        gameCompleted = progress.completed;
+    }
+
+    private void saveCloudProgress() {
+        if (!CloudAccountService.get().isSignedIn()) return;
+        int[] selectedCharacters = new int[] {StageVisuals.selectedCharacter(0)};
+        if (playerCount == 2) selectedCharacters = new int[] {StageVisuals.selectedCharacter(0), StageVisuals.selectedCharacter(1)};
+        // Mid-stage saves resume from the stage start so collected items cannot respawn and count twice.
+        int savedCoins = gameCompleted ? coins : coinsAtStageStart;
+        int savedEggs = gameCompleted ? eggs : 0;
+        CloudAccountService.get().saveProgress(new GameProgress(currentStage, savedCoins, savedEggs, targetEggs,
+            gameCompleted, playerCount, selectedCharacters));
     }
 
     private void resetRound() {
@@ -272,6 +301,7 @@ public class Main extends ApplicationAdapter {
             return true;
         }
         if (exitButton.contains(pointer.x, pointer.y)) {
+            saveCloudProgress();
             exitPending = true;
             if (gameplayMusic != null) gameplayMusic.pause();
             if (exitToMenu != null) Gdx.app.postRunnable(exitToMenu);
@@ -341,7 +371,7 @@ public class Main extends ApplicationAdapter {
 
     private void update(float delta) {
         if (gameCompleted) {
-            if (Gdx.input.isKeyJustPressed(Input.Keys.R)) resetRound();
+            if (Gdx.input.isKeyJustPressed(Input.Keys.R)) { resetRound(); saveCloudProgress(); }
             return;
         }
         if (player1Health == 0 && player2Health == 0) {
@@ -354,8 +384,8 @@ public class Main extends ApplicationAdapter {
         if (transitionTimer >= 0f) {
             transitionTimer -= delta;
             if (transitionTimer <= 0f) {
-                if (currentStage < LAST_STAGE) loadStage(currentStage + 1, true);
-                else { gameCompleted = true; transitionTimer = -1f; }
+                if (currentStage < LAST_STAGE) { loadStage(currentStage + 1, true); saveCloudProgress(); }
+                else { gameCompleted = true; transitionTimer = -1f; saveCloudProgress(); }
             }
             return;
         }
