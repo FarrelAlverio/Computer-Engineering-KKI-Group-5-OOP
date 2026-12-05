@@ -8,6 +8,7 @@ import com.badlogic.gdx.math.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 
+
 public class Player {
     private static final float PLAYER_WIDTH = 24;
     private static final float PLAYER_HEIGHT = 32;
@@ -52,6 +53,7 @@ public class Player {
 
     private final Rectangle bounds = new Rectangle();
     private final Rectangle attackBounds = new Rectangle();
+    private CharacterAnimation characterAnimation;
 
     public Player() {
         this(1, 50);
