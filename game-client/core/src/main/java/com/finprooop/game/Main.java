@@ -45,6 +45,8 @@ public class Main extends ApplicationAdapter {
     private TextureRegion eggSprite;
     private Hud hud;
     private Arena arena;
+    private final boolean[] ownsTrumpet = new boolean[2];
+    private final boolean[] equippedTrumpet = new boolean[2];
     private Map map;
     private Player player1;
     private Player player2;
@@ -127,6 +129,8 @@ public class Main extends ApplicationAdapter {
     }
 
     private void resetRound() {
+        java.util.Arrays.fill(ownsTrumpet, false);
+        java.util.Arrays.fill(equippedTrumpet, false);
         currentStage = 1;
         coins = 0;
         gameCompleted = false;
@@ -135,7 +139,7 @@ public class Main extends ApplicationAdapter {
 
     private void loadStage(int stage, boolean newMission) {
         currentStage = stage;
-        arena = new Arena();
+        arena = new Arena(stage == LAST_STAGE, playerCount);
         map = new Map();
         player1.respawn(map.getFloor());
         player2.respawn(map.getFloor());
@@ -204,6 +208,10 @@ public class Main extends ApplicationAdapter {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         map.render(shapes);
         renderHazard();
+        if (!arena.boxBroken) {
+            shapes.setColor(.6f,.4f,.2f,1f);
+            shapes.rect(arena.crate.x,arena.crate.y,arena.crate.width,arena.crate.height);
+        }
         for (Arena.Enemy enemy : arena.enemies) {
             shapes.setColor(1f, enemy.shooter ? .55f : .1f, .1f, 1f);
             shapes.rect(enemy.x, enemy.y, enemy.width, enemy.height);
@@ -212,13 +220,13 @@ public class Main extends ApplicationAdapter {
         for (Arena.Shot shot : arena.shots) {
             shapes.rect(shot.x, shot.y, shot.width, shot.height);
         }
-        if (arena.trumpet != null) {
+        for (Rectangle trumpet : arena.trumpets) {
             shapes.setColor(.2f, 1f, .3f, 1f);
-            shapes.rect(arena.trumpet.x, arena.trumpet.y, arena.trumpet.width, arena.trumpet.height);
+            shapes.rect(trumpet.x, trumpet.y, trumpet.width, trumpet.height);
         }
         // Draw attack hitboxes only, not the old coloured player rectangles.
-        if (player1Health > 0) renderAttack(player1);
-        if (player2Health > 0) renderAttack(player2);
+        if (player1Health > 0 && !equippedTrumpet[0]) renderAttack(player1);
+        if (player2Health > 0 && !equippedTrumpet[1]) renderAttack(player2);
         shapes.end();
 
         batch.begin();
@@ -361,22 +369,15 @@ public class Main extends ApplicationAdapter {
             player2.updateWithPlatforms(delta, map.getPlatforms());
             player2.writeBounds(player2Bounds);
         }
-        // Original combat calls.
-        if (player1Health > 0 && player1.canApplyAttack()) {
-            arena.damageEnemies(player1.getAttackBounds());
-            player1.markAttackApplied();
-        }
-        if (player2Health > 0 && player2.canApplyAttack()) {
-            arena.damageEnemies(player2.getAttackBounds());
-            player2.markAttackApplied();
-        }
+        if (player1Health > 0) handleInstrument(0, player1, player1Bounds, Input.Keys.NUM_1, Input.Keys.NUM_2);
+        if (player2Health > 0) handleInstrument(1, player2, player2Bounds, Input.Keys.H, Input.Keys.J);
         // Keep the boss encounter for the final stage.
-        if (!arena.won && (currentStage == LAST_STAGE || !arena.enemies.isEmpty())) {
+        if (!arena.won) {
             if (player1Health > 0 && player2Health > 0) arena.step(delta, player1Bounds, player2Bounds);
             else if (player1Health > 0) arena.step(delta, player1Bounds);
             else if (player2Health > 0) arena.step(delta, player2Bounds);
         }
-        if (currentStage < LAST_STAGE && arena.enemies.isEmpty()) arena.shots.clear();
+
         if (player1Health > 0) {
             boolean hit = arena.hits(player1Bounds) || player1Bounds.overlaps(hazard);
             if (player1Invulnerability == 0f && hit) {
@@ -398,6 +399,19 @@ public class Main extends ApplicationAdapter {
         if ((player1Health > 0 || player2Health > 0) && eggs >= targetEggs
             && (currentStage < LAST_STAGE || arena.won)) {
             transitionTimer = STAGE_DELAY;
+        }
+    }
+
+    private void handleInstrument(int index, Player player, Rectangle bounds, int guitarKey, int hornKey) {
+        if (!ownsTrumpet[index] && arena.collectTrumpet(bounds)) {
+            ownsTrumpet[index] = true;
+            equippedTrumpet[index] = true;
+        }
+        if (Gdx.input.isKeyJustPressed(guitarKey)) equippedTrumpet[index] = false;
+        if (ownsTrumpet[index] && Gdx.input.isKeyJustPressed(hornKey)) equippedTrumpet[index] = true;
+        if (player.canApplyAttack()) {
+            arena.attack(player, equippedTrumpet[index]);
+            player.markAttackApplied();
         }
     }
 

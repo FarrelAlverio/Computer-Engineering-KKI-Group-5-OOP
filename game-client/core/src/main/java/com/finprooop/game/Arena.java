@@ -14,27 +14,19 @@ final class Arena extends GameWorld {
     private final Guitar guitar = new Guitar();
     private final Trumpet horn = new Trumpet();
     private Player attacker;
-    int eggs;
-    final Collectible[] collectibles = {
-        new Collectible(COIN,106,54,14,14), new Collectible(COIN,155,54,14,14),
-        new Collectible(COIN,225,101,14,14), new Collectible(COIN,304,54,14,14),
-        new Collectible(COIN,416,54,14,14), new Collectible(EASTER_EGG,181,113,15,18),
-        new Collectible(EASTER_EGG,378,114,15,18)
-    };
-    final Map map = new Map();
-    final Player[] players = {new Player(), new Player(20)};
+    private final Rectangle attackerBounds = new Rectangle();
+    private final boolean finalStage;
     final List<Enemy> enemies = new ArrayList<>();
     final List<Shot> shots = new ArrayList<>();
     final Rectangle crate = new Rectangle(80,48,18,20);
-    final Rectangle keyboard = new Rectangle(184,53,12,8);
-    final Rectangle hazard = new Rectangle(254,48,28,14);
-    Rectangle trumpet;
-    boolean boxBroken, hasKeyboard, unlocked, bossSpawned, won;
-    int score;
+    final List<Rectangle> trumpets = new ArrayList<>();
+    boolean boxBroken, bossSpawned, won;
 
-    Arena() {
+    Arena(boolean finalStage, int playerCount) {
+        this.finalStage = finalStage;
         enemies.add(new Enemy(130,190,2,false,false));
         enemies.add(new Enemy(290,390,3,true,false));
+        if (playerCount == 2) enemies.add(new Enemy(205,265,3,true,false));
     }
 
     static class Enemy extends Rectangle {
@@ -57,50 +49,53 @@ final class Arena extends GameWorld {
         }
     }
 
-    boolean lost() { return players[0].hp == 0 && players[1].hp == 0; }
-
-    void control(Player p,float dt,int direction,boolean jump,boolean dash,boolean attack) {
-        if (p.hp == 0) return;
-        p.move(dt, map.getPlatforms(), direction, jump, dash);
-        if(attack && p.attackCooldown<=0) {
-            p.attackCooldown=.28f;
-            attacker = p;
-            setInstrument(p.ranged && unlocked ? horn : guitar);
-            useInstrument();
+    boolean collectTrumpet(Rectangle bounds) {
+        for (Iterator<Rectangle> it = trumpets.iterator(); it.hasNext();) {
+            if (bounds.overlaps(it.next())) {
+                it.remove();
+                return true;
+            }
         }
-        if(p.overlaps(hazard)) p.hurt();
-        if(p.overlaps(keyboard)) hasKeyboard=true;
-        if(trumpet!=null && p.overlaps(trumpet)) { unlocked=true; trumpet=null; }
-        for (Collectible item : collectibles) {
-            Collectible.Kind pickup = item.tryCollect(p);
-            if (pickup == COIN) score++;
-            if (pickup == EASTER_EGG) eggs++;
-        }
+        return false;
     }
+
+    void attack(Player player, boolean ranged) {
+        attacker = player;
+        setInstrument(ranged ? horn : guitar);
+        useInstrument();
+    }
+
     @Override public void fireNote() {
-        shots.add(new Shot(attacker.x + attacker.width/2, attacker.y+12, attacker.facing*245, 0, false));
-    }
-    @Override public void hitMelee() {
-        attacker.swing = .12f;
-        Rectangle hit = attacker.reach();
-        if (hit.overlaps(crate)) boxBroken = true;
-        for (Enemy e : enemies) if (hit.overlaps(e)) e.hp--;
+        attacker.writeBounds(attackerBounds);
+        shots.add(new Shot(attackerBounds.x + attackerBounds.width / 2,
+            attackerBounds.y + attackerBounds.height / 2,
+            attacker.isFacingRight() ? 245 : -245, 0, false));
     }
 
-    void step(float dt) {
+    @Override public void hitMelee() {
+        Rectangle hit = attacker.getAttackBounds();
+        if (hit.overlaps(crate)) boxBroken = true;
+        for (Enemy e : enemies) if (hit.overlaps(e) && e.hp > 0) e.hp--;
+    }
+
+    boolean hits(Rectangle player) {
+        boolean hit = shots.removeIf(s -> s.hostile && s.overlaps(player));
+        for (Enemy e : enemies) if (e.hp > 0 && e.overlaps(player)) return true;
+        return hit;
+    }
+
+    void step(float dt, Rectangle... targets) {
         for(Enemy e : enemies) {
             if(e.hp<=0) continue;
             e.x+=e.direction*(e.boss ? 50 : 30)*dt;
             if(e.x>=e.right || e.x<=e.left) {
                 e.x=Math.max(e.left,Math.min(e.right,e.x)); e.direction=e.x==e.left ? 1 : -1;
             }
-            Player target=null;
+            Rectangle target=null;
             float nearest=e.boss ? 245 : 150;
-            for(Player p : players) {
-                if(p.hp==0) continue;
-                if(e.overlaps(p)) p.hurt();
+            for(Rectangle p : targets) {
                 float distance=(float)Math.hypot(p.x-e.x,p.y-e.y);
-                if(p.hp>0 && distance<nearest) { nearest=distance; target=p; }
+                if(distance<nearest) { nearest=distance; target=p; }
             }
             e.cooldown-=dt;
             if((e.shooter || e.boss) && target!=null && e.cooldown<=0) {
@@ -114,9 +109,7 @@ final class Arena extends GameWorld {
         for(Iterator<Shot> it=shots.iterator();it.hasNext();) {
             Shot s=it.next(); s.x+=s.vx*dt; s.y+=s.vy*dt;
             boolean spent=false;
-            if(s.hostile) {
-                for(Player p : players) if(p.hp>0 && s.overlaps(p)) { p.hurt(); spent=true; break; }
-            } else {
+            if(!s.hostile) {
                 for(Enemy e : enemies) if(e.hp>0 && s.overlaps(e)) { e.hp--; spent=true; break; }
             }
             if(spent || s.x<0 || s.x>480 || s.y<0 || s.y>270) it.remove();
@@ -124,11 +117,11 @@ final class Arena extends GameWorld {
         for(Iterator<Enemy> it=enemies.iterator();it.hasNext();) {
             Enemy e=it.next();
             if(e.hp>0) continue;
-            if(e.shooter) trumpet=new Rectangle(e.x,48,12,10);
+            if(e.shooter) trumpets.add(new Rectangle(e.x,e.y,12,10));
             if(e.boss) won=true;
             it.remove();
         }
-        if(enemies.isEmpty() && unlocked && !bossSpawned) {
+        if(finalStage && enemies.isEmpty() && !bossSpawned) {
             enemies.add(new Enemy(305,445,12,false,true)); bossSpawned=true;
         }
     }

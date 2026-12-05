@@ -50,6 +50,9 @@ public final class YeezkiMenu extends Game {
         this.gameplayFactory = gameplayFactory;
     }
     @Override public void create() {
+        menuActive = true;
+        elapsed = 0;
+        selection.reset();
         if (Gdx.files.internal("opening_v2/title.mp3").exists()) {
             music = Gdx.audio.newMusic(Gdx.files.internal("opening_v2/title.mp3"));
             music.setLooping(true); music.setVolume(.75f); music.play();
@@ -227,7 +230,10 @@ public final class YeezkiMenu extends Game {
     /** Delegate lifecycle to the original gameplay, without editing Main.java. */
     private final class GameplayBridge extends ScreenAdapter {
         private ApplicationListener gameplay;
-        @Override public void show(){gameplay=gameplayFactory.get();gameplay.create();}
+        @Override public void show(){gameplay=gameplayFactory.get();
+            if (gameplay instanceof com.finprooop.game.Main)
+                ((com.finprooop.game.Main) gameplay).setExitToMenu(YeezkiMenu.this::create);
+            gameplay.create();}
         @Override public void render(float delta){gameplay.render();}
         @Override public void resize(int w,int h){if(gameplay!=null)gameplay.resize(w,h);}
         @Override public void pause(){if(gameplay!=null)gameplay.pause();}
