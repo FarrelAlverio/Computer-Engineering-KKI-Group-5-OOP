@@ -174,4 +174,11 @@ Explore our source code and development process through our [GitHub repository](
 
 **Group 5 · Computer Engineering · Object Oriented Programming**
 
+SPECIAL THANKS
+A special thank you to Tom Warren, our Object-Oriented Programming Laboratory Assistant, for his guidance, valuable feedback, and continuous support throughout the development of YEEZKI.
+
+Thank you for being part of our learning journey and helping us bring this project.
+
+With appreciation,
+YEEZKI Development Team — Group 5
 </div>
