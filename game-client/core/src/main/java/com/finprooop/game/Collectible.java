@@ -18,6 +18,10 @@ final class Collectible {
         bounds = new Rectangle(x, y, width, height);
     }
 
+    boolean isCollected() { return collected; }
+
+    void restore(boolean collected) { this.collected = collected; }
+
     Kind tryCollect(Rectangle playerBounds) {
         if (collected || !bounds.overlaps(playerBounds)) {
             return null;
