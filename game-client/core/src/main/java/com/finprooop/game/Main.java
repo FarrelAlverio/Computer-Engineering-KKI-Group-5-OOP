@@ -385,57 +385,217 @@ public class Main extends ApplicationAdapter {
                 player1Invulnerability = DAMAGE_COOLDOWN;
             }
         }
+
+        // Player 2 collision and health
         if (player2Health > 0) {
-            boolean hit = arena.hits(player2Bounds) || player2Bounds.overlaps(hazard);
-            if (player2Invulnerability == 0f && hit) {
+            boolean hit = arena.hits(player2Bounds)
+               ;
+
+            if (!invincible() && player2Invulnerability == 0f && hit) {
                 player2Health--;
                 player2Invulnerability = DAMAGE_COOLDOWN;
             }
         }
+
+        if (player1Health == 0 || (!solo && player2Health == 0)) { retry(); return; }
+        // Collectibles can be collected by either player.
         for (Collectible item : collectibles) {
-            if (player1Health > 0) collectItem(item, player1Bounds);
-            if (player2Health > 0) collectItem(item, player2Bounds);
-        }
-        if ((player1Health > 0 || player2Health > 0) && eggs >= targetEggs
-            && (currentStage < LAST_STAGE || arena.won)) {
-            transitionTimer = STAGE_DELAY;
+            if (player1Health > 0) {
+                collectItem(item, player1Bounds);
+            }
+
+            if (player2Health > 0) {
+                collectItem(item, player2Bounds);
+            }
         }
     }
 
-    private void handleInstrument(int index, Player player, Rectangle bounds, int guitarKey, int hornKey) {
-        if (!ownsTrumpet[index] && arena.collectTrumpet(bounds)) {
-            ownsTrumpet[index] = true;
-            equippedTrumpet[index] = true;
-        }
-        if (Gdx.input.isKeyJustPressed(guitarKey)) equippedTrumpet[index] = false;
-        if (ownsTrumpet[index] && Gdx.input.isKeyJustPressed(hornKey)) equippedTrumpet[index] = true;
+    private void handleWeapon(Player player, int guitarKey, int trumpetKey) {
+        if (player.stunned()) return;
+        if (Gdx.input.isKeyJustPressed(guitarKey)) player.usesTrumpet = false;
+        if (player.hasTrumpet && Gdx.input.isKeyJustPressed(trumpetKey)) player.usesTrumpet = true;
         if (player.canApplyAttack()) {
-            arena.attack(player, equippedTrumpet[index]);
+            (player.usesTrumpet ? blue : gold).play(.5f);
+            arena.attack(player, player.usesTrumpet);
             player.markAttackApplied();
         }
     }
 
     private void collectItem(Collectible item, Rectangle playerBounds) {
         Collectible.Kind collected = item.tryCollect(playerBounds);
-        if (collected == COIN) coins++;
-        else if (collected == EASTER_EGG) eggs++;
-    }
 
-    private void renderHazard() {
-        shapes.setColor(0.95f, 0.33f, 0.39f, 1f);
-        float spikeWidth = hazard.width / 2;
-        for (int spike = 0; spike < 2; spike++) {
-            float left = hazard.x + spike * spikeWidth;
-            shapes.triangle(left, hazard.y, left + spikeWidth, hazard.y,
-                left + spikeWidth / 2, hazard.y + hazard.height);
+        if (collected == COIN) {
+            coins++;
+        } else if (collected == EASTER_EGG) {
+            eggs++;
         }
     }
 
-    @Override
-    public void pause() { if (gameplayMusic != null) gameplayMusic.pause(); }
+    private void drawPickup(Rectangle pickup, boolean first) {
+        shapes.setColor(first ? 1f : .25f, first ? .75f : .65f, first ? .2f : 1f, 1);
+        shapes.circle(pickup.x+6,pickup.y+6,6);
+        shapes.rect(pickup.x+6,pickup.y+7,3,13);
+    }
 
-    @Override
-    public void resume() { if (gameplayMusic != null && !paused && !exitPending) gameplayMusic.play(); }
+    private void drawWeaponBadge(int x, Player player) {
+        boolean first = player.getPlayerNumber() == 1;
+        shapes.setColor(.10f, .10f, .16f, 1);
+        shapes.rect(x - 3, 3, 43, 30);
+        shapes.setColor(first ? 1f : .25f, first ? .85f : .65f, first ? .2f : 1f, 1);
+        shapes.rect(x + 3, 12, 9, 8);
+        shapes.rect(x + 1, 6, 13, 5);
+        int cx = x + 27;
+        shapes.setColor(.27f, .29f, .38f, 1);
+        shapes.circle(cx, 14, 9, 24);
+        if (!player.armed) {
+            shapes.setColor(.95f, .75f, .58f, 1);
+            shapes.rect(cx - 3, 11, 7, 5);
+            shapes.rect(cx - 4, 14, 2, 4);
+        } else if (player.usesTrumpet) {
+            shapes.setColor(1f, .86f, .28f, 1);
+            shapes.rect(cx - 6, 14, 10, 2);
+            shapes.triangle(cx + 2, 15, cx + 6, 19, cx + 6, 11);
+            shapes.rect(cx - 3, 11, 5, 2);
+            shapes.rect(cx - 3, 12, 2, 3);
+        } else {
+            shapes.setColor(.94f, .54f, .24f, 1);
+            shapes.circle(cx - 2, 12, 4, 12);
+            shapes.rectLine(cx - 1, 13, cx + 5, 20, 2);
+        }
+    }
+
+    private void rescueFromFall(Player player, Rectangle bounds) {
+        if (bounds.y >= -32) return;
+        Rectangle nearest = map.getFloor();
+        float distance = Float.POSITIVE_INFINITY;
+        float center = bounds.x + bounds.width/2;
+        for (Rectangle platform : map.getPlatforms()) {
+            float gap = Math.abs(center - MathUtils.clamp(center, platform.x, platform.x + platform.width));
+            if (gap < distance) {
+                nearest = platform;
+                distance = gap;
+            }
+        }
+        float x = MathUtils.clamp(bounds.x, nearest.x, nearest.x + nearest.width - bounds.width);
+        player.respawnAt(x, nearest.y + nearest.height);
+        player.writeBounds(bounds);
+    }
+
+    private boolean onStage(Player player, Rectangle bounds) {
+        return player.onPlatform() && bounds.x >= Map.SAFE;
+    }
+
+    private static float smooth(float fraction) {
+        float t = MathUtils.clamp(fraction,0,1);
+        return t*t*(3-2*t);
+    }
+
+    private void saveDockCheckpoint() {
+        dockCoins = coins;
+        dockEggs = eggs;
+        dockTrumpet1 = player1.usesTrumpet;
+        dockTrumpet2 = player2.usesTrumpet;
+        dockCollectibles = new boolean[collectibles.length];
+        for (int i=0; i<collectibles.length; i++) dockCollectibles[i] = collectibles[i].isCollected();
+        checkpointNotice = 1.6f;
+    }
+
+    private void startConcertIntro() {
+        entranceCameraX = cameraX;
+        entranceZoom = cameraZoom;
+        entranceX1 = player1Bounds.x;
+        entranceX2 = player2Bounds.x;
+        introTime = 0;
+        arena.startConcert();
+    }
+
+    private void updateConcertIntro(float delta) {
+        float previous = introTime;
+        introTime = Math.min(INTRO_END,introTime+delta);
+        float walk = smooth(introTime/WALK_END);
+        float bossX = arena.taylor.body.x+arena.taylor.body.width/2;
+        player1.walkIntoPosition(MathUtils.lerp(entranceX1,bossX-105,walk),bossX);
+        player1.writeBounds(player1Bounds);
+        if (!solo) {
+            player2.walkIntoPosition(MathUtils.lerp(entranceX2,bossX-67,walk),bossX);
+            player2.writeBounds(player2Bounds);
+        }
+        float zoomIn = smooth((introTime-WALK_END)/(ZOOM_END-WALK_END));
+        float zoomOut = smooth((introTime-LINE_END)/(INTRO_END-LINE_END));
+        cameraX = MathUtils.lerp(MathUtils.lerp(entranceCameraX,bossX,zoomIn),Map.WIDTH-240,zoomOut);
+        cameraZoom = MathUtils.lerp(MathUtils.lerp(entranceZoom,.55f,zoomIn),1,zoomOut);
+        if (previous < ZOOM_END && introTime >= ZOOM_END) click.play(.75f);
+        if (introTime >= INTRO_END) {
+            introTime = -1;
+            arena.taylor.finishEntrance();
+        }
+    }
+
+    private void retry() {
+        if (dockCollectibles != null) {
+            map.resetStagePlatforms();
+            float liftX = map.crossing.lift.x;
+            player1.respawnAt(liftX+12,112);
+            player2.respawnAt(liftX+52,112);
+            player1.writeBounds(player1Bounds);
+            player2.writeBounds(player2Bounds);
+            player1.usesTrumpet = dockTrumpet1;
+            player2.usesTrumpet = dockTrumpet2;
+            player1Health = MAX_HEALTH;
+            player2Health = solo ? 0 : MAX_HEALTH;
+            player1Invulnerability = player2Invulnerability = DAMAGE_COOLDOWN;
+            coins = dockCoins;
+            eggs = dockEggs;
+            for (int i=0; i<collectibles.length; i++) collectibles[i].restore(dockCollectibles[i]);
+            arena.shots.clear();
+            arena.taylor = null;
+            arena.bossSpawned = arena.won = clear = false;
+            introTime = -1;
+            checkpointNotice = 1.6f;
+            cameraZoom = 1;
+            cameraX = liftX+50;
+            return;
+        }
+        if (arena.bossSpawned) {
+            map.resetStagePlatforms();
+            player1.respawnAt(Map.SAFE + 16,112);
+            player2.respawnAt(Map.SAFE + 48,112);
+            player1Health = MAX_HEALTH;
+            player2Health = solo ? 0 : MAX_HEALTH;
+            player1Invulnerability = player2Invulnerability = DAMAGE_COOLDOWN;
+            arena.bossSpawned = false;
+            arena.won = clear = false;
+            arena.startConcert();
+            return;
+        }
+        if (!allHaveTrumpets()) { resetRound(); return; }
+        map.rebuild();
+        clear = false;
+        player1.respawnAt(Map.CHECKPOINT,48);
+        player2.respawnAt(Map.CHECKPOINT+30,48);
+        player1Health = MAX_HEALTH;
+        player2Health = solo ? 0 : MAX_HEALTH;
+        player1Invulnerability = player2Invulnerability = DAMAGE_COOLDOWN;
+        arena.shots.clear();
+        arena.bossSpawned = arena.won = false;
+
+    }
+
+    private boolean allHaveTrumpets() { return player1.hasTrumpet && (solo || player2.hasTrumpet); }
+
+    private String stageHint() {
+        if (!map.locked) return solo ? "Solo. Step on GOLD to latch the bridge." : "Co-op. Hold GOLD while partner crosses to RED.";
+        if (!player1.armed || (!solo && !player2.armed)) return "Rehearsal: collect your guitar (P1 gold, P2 blue).";
+        if (!allHaveTrumpets()) return solo ? "Defeat the trumpeter and pick up its horn." :
+            "Each needs a horn: P1 " + (player1.hasTrumpet ? "ready" : "missing") + " / P2 " + (player2.hasTrumpet ? "ready" : "missing");
+        if (clear) return "Concert reclaimed!   R: replay";
+        if (arena.bossSpawned) return arena.taylor.title();
+        if (map.crossing.done) return "Step off the lift and onto the concert stage.";
+        if (map.crossing.running) return "Kanye's concert ahead...";
+        if (map.crossing.firstLit && (solo || map.crossing.secondLit)) return "All aboard! Stand on the lift for four beats.";
+        return solo ? "Jump from the lift and shoot the red switch (2 / F)."
+            : "Each jump from the lift and shoot the red switch (P1: 2/F, P2: J/N).";
+    }
 
     @Override
     public void dispose() {
