@@ -1,7 +1,7 @@
-plugins {
-  id 'application'
-}
-
-application {
+tasks.register('runLeaderboard', JavaExec) {
+  group = 'application'
+  description = 'Starts the local leaderboard server.'
+  classpath = sourceSets.main.runtimeClasspath
+  javaLauncher = javaToolchains.launcherFor(java.toolchain)
   mainClass = 'com.finprooop.leaderboard.ScoreServer'
 }

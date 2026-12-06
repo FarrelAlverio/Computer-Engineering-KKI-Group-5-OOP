@@ -27,7 +27,7 @@ public final class CloudApiClient {
 
     public CloudApiClient() {
         this(System.getProperty("yeezki.api.baseUrl",
-            System.getenv().getOrDefault("YEEZKI_API_URL", "http://localhost:3000/api")));
+            System.getenv().getOrDefault("YEEZKI_API_URL", "https://yezkii-backend.vercel.app/api")));
     }
 
     public CloudApiClient(String baseUrl) {
