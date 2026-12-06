@@ -10,6 +10,10 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.math.MathUtils;
+
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
@@ -26,12 +30,32 @@ import static com.finprooop.game.Collectible.Kind.COIN;
 import static com.finprooop.game.Collectible.Kind.EASTER_EGG;
 
 public class Main extends ApplicationAdapter {
+    private static final boolean DEMO_REQUESTED = Boolean.parseBoolean(System.getProperty("finpro.bossDemo", "false"));
+    private static final boolean INVINCIBLE_REQUESTED = Boolean.parseBoolean(System.getProperty("finpro.invincible", "true"));
+    private boolean ranked;
+    private long startedAt, finishedMillis;
+    private final Rectangle boardButton = new Rectangle(111,105,118,22);
+    private final Rectangle submitButton = new Rectangle(249,105,120,22);
+    private String boardStatus = "";
+    private String[] scoreRows = {};
+    private boolean scoresBusy;
+    private int runNumber;
+
+    public void setRanked(boolean ranked) { this.ranked = ranked; }
+    private boolean bossDemo() { return !ranked && DEMO_REQUESTED; }
+    private boolean invincible() { return !ranked && INVINCIBLE_REQUESTED; }
+
+    private long elapsedMillis() {
+        if (clear) return finishedMillis;
+        return startedAt == 0 ? 0 : (System.nanoTime()-startedAt)/1_000_000;
+    }
+
+    private static String formatTime(long ms) {
+        return String.format(java.util.Locale.ROOT,"%02d:%02d.%03d",ms/60000,ms/1000%60,ms%1000);
+    }
+
     private static final int MAX_HEALTH = 5;
     private static final float DAMAGE_COOLDOWN = 1f;
-    private static final int MIN_EGGS = 5;
-    private static final int MAX_EGGS = 10;
-    private static final int LAST_STAGE = 5;
-    private static final float STAGE_DELAY = 1.25f;
 
     private final Rectangle player1Bounds = new Rectangle();
     private final Rectangle player2Bounds = new Rectangle();
@@ -128,60 +152,69 @@ public class Main extends ApplicationAdapter {
         resetRound();
     }
 
-    private void resetRound() {
-        java.util.Arrays.fill(ownsTrumpet, false);
-        java.util.Arrays.fill(equippedTrumpet, false);
-        currentStage = 1;
-        coins = 0;
-        gameCompleted = false;
-        loadStage(1, true);
+    private Sound sound(String name) {
+        return Gdx.audio.newSound(Gdx.files.internal("soundcheck/" + name + ".wav"));
     }
 
-    private void loadStage(int stage, boolean newMission) {
-        currentStage = stage;
-        arena = new Arena(stage == LAST_STAGE, playerCount);
-        map = new Map();
-        player1.respawn(map.getFloor());
-        player2.respawn(map.getFloor());
+    private void resetRound() {
+        arena = new Arena(solo, map.crossing.lift);
+        map.locked = map.doorOpen = false;
+        map.rebuild();
+        clear = false;
+        victoryTime = 0;
+        startedAt = finishedMillis = 0;
+        runNumber++;
+        scoreRows = new String[0];
+        boardStatus = "";
+        scoresBusy = false;
+        dockCollectibles = null;
+        checkpointNotice = 0;
+        introTime = -1;
+        cameraX = 240;
+        cameraZoom = 1;
         player1.writeBounds(player1Bounds);
         player2.writeBounds(player2Bounds);
+        player1.usesTrumpet = false;
+        player2.usesTrumpet = false;
+
+        player1.armed = player2.armed = false;
+        player1.hasTrumpet = player2.hasTrumpet = false;
+        map.crossing.solo = solo;
+        player1.respawn();
+        player2.respawn();
+
         player1Health = MAX_HEALTH;
-        player2Health = playerCount == 2 ? MAX_HEALTH : 0;
+        player2Health = solo ? 0 : MAX_HEALTH;
+
         player1Invulnerability = 0f;
         player2Invulnerability = 0f;
-        eggs = 0;
-        transitionTimer = -1f;
-        coinsAtStageStart = coins;
-        if (newMission) {
-            targetEggs = MIN_EGGS + random.nextInt(MAX_EGGS - MIN_EGGS + 1);
-        }
-        collectibles = createCollectibles();
-        visuals.loadStage(stage);
-        Gdx.graphics.setTitle("YEEZKI - Stage " + stage + " | Collect " + targetEggs + " eggs");
-    }
 
-    private Collectible[] createCollectibles() {
-        List<Collectible> items = new ArrayList<>();
-        items.add(new Collectible(COIN, 106, 54, 14, 14));
-        items.add(new Collectible(COIN, 155, 54, 14, 14));
-        items.add(new Collectible(COIN, 225, 101, 14, 14));
-        items.add(new Collectible(COIN, 304, 54, 14, 14));
-        items.add(new Collectible(COIN, 416, 54, 14, 14));
-        // Ground spawn points avoid the spike hazard and stay in the original map.
-        float floorY = map.getFloor().y + map.getFloor().height + 1f;
-        List<float[]> positions = new ArrayList<>();
-        for (int x : new int[]{25, 65, 95, 130, 165, 195, 220, 305, 335, 365, 395, 435}) {
-            positions.add(new float[]{x, floorY});
+        coins = 0;
+        eggs = 0;
+
+        collectibles = new Collectible[] {
+            new Collectible(COIN, 106, 54, 14, 14),
+            new Collectible(COIN, 155, 54, 14, 14),
+            new Collectible(COIN, 250, 77, 14, 14),
+            new Collectible(COIN, 368, 110, 14, 14),
+            new Collectible(COIN, 565, 83, 14, 14),
+            new Collectible(EASTER_EGG, 181, 113, 15, 18),
+            new Collectible(EASTER_EGG, 378, 114, 15, 18)
+        };
+
+        if (bossDemo()) {
+            map.locked = map.doorOpen = map.crossing.done = true;
+            player1.respawnAt(Map.SAFE + 16,112);
+            player2.respawnAt(Map.SAFE + 48,112);
+            player1.writeBounds(player1Bounds);
+            player2.writeBounds(player2Bounds);
+            player1.armed = player1.hasTrumpet = true;
+            player2.armed = player2.hasTrumpet = !solo;
+            arena.enemies.clear();
+            arena.startConcert();
+            cameraX = Map.WIDTH-240;
         }
-        // Original elevated egg positions are retained as optional spawn points.
-        positions.add(new float[]{181, 113});
-        positions.add(new float[]{378, 114});
-        Collections.shuffle(positions, random);
-        for (int i = 0; i < targetEggs; i++) {
-            float[] p = positions.get(i);
-            items.add(new Collectible(EASTER_EGG, p[0], p[1], 15, 18));
-        }
-        return items.toArray(new Collectible[0]);
+        Gdx.graphics.setTitle(bossDemo() ? "YEEZKI | Boss Demo | R: Restart" : "YEEZKI");
     }
 
     @Override
@@ -220,33 +253,86 @@ public class Main extends ApplicationAdapter {
         for (Arena.Shot shot : arena.shots) {
             shapes.rect(shot.x, shot.y, shot.width, shot.height);
         }
+
         for (Rectangle trumpet : arena.trumpets) {
             shapes.setColor(.2f, 1f, .3f, 1f);
-            shapes.rect(trumpet.x, trumpet.y, trumpet.width, trumpet.height);
+            shapes.rect(
+                trumpet.x,
+                trumpet.y,
+                trumpet.width,
+                trumpet.height
+            );
         }
-        // Draw attack hitboxes only, not the old coloured player rectangles.
-        if (player1Health > 0 && !equippedTrumpet[0]) renderAttack(player1);
-        if (player2Health > 0 && !equippedTrumpet[1]) renderAttack(player2);
+
+        if (player1Health > 0) {
+            if (player1.isAttacking() && !player1.usesTrumpet) renderAttack(player1);
+        }
+
+        if (player2Health > 0) {
+            if (player2.isAttacking() && !player2.usesTrumpet) renderAttack(player2);
+        }
+
         shapes.end();
 
+        batch.setProjectionMatrix(viewport.getCamera().combined);
         batch.begin();
-        for (Collectible item : collectibles) item.render(batch, coinSprite, eggSprite);
+
+        float hop = clear && victoryTime < .55f ? 16*MathUtils.sin(MathUtils.PI*victoryTime/.55f) : 0;
+        player1Bounds.y += hop;
+        player2Bounds.y += hop;
         if (player1Health > 0) visuals.player(batch, player1, player1Bounds, 0);
         if (player2Health > 0) visuals.player(batch, player2, player2Bounds, 1);
-        renderMissionHud();
-        if (player1Health == 0 && player2Health == 0) hud.renderGameOver(batch);
-        else if (gameCompleted) missionFont.draw(batch, "GAME COMPLETED! Press R to restart", 130, 145);
-        else if (transitionTimer >= 0f) missionFont.draw(batch, "MISSION COMPLETED!", 175, 145);
-        else if (currentStage == LAST_STAGE && eggs >= targetEggs && !arena.won)
-            missionFont.draw(batch, "Defeat the boss to finish!", 165, 205);
-        if (paused) {
-            batch.setColor(0f, 0f, 0f, .55f);
-            batch.draw(buttonPixel, 0, 0, 480, 270);
-            batch.setColor(Color.WHITE);
-            missionFont.draw(batch, "GAME PAUSED", 0, 145, 480, Align.center, false);
-            missionFont.draw(batch, "Click RESUME or press ESC", 0, 128, 480, Align.center, false);
+        player1Bounds.y -= hop;
+        player2Bounds.y -= hop;
+        for (Collectible item : collectibles) {
+            item.render(batch, coinSprite, eggSprite);
         }
+
+        batch.end();
+        viewport.getCamera().viewportWidth = 480;
+        viewport.getCamera().viewportHeight = 270;
+        viewport.getCamera().position.set(240,135,0);
+        viewport.getCamera().update();
+        batch.setProjectionMatrix(viewport.getCamera().combined);
+        shapes.setProjectionMatrix(viewport.getCamera().combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        if (arena.taylor != null && !clear) {
+            shapes.setColor(.25f,.18f,.26f,1);
+            shapes.rect(7,198,145,5);
+            shapes.setColor(.94f,.39f,.70f,1);
+            shapes.rect(7,198,145f*arena.taylor.hp/arena.taylor.maxHp,5);
+        }
+        if (clear) drawVictory();
+        drawWeaponBadge(solo ? 435 : 380, player1);
+        if (!solo) drawWeaponBadge(435, player2);
+        if (introTime >= ZOOM_END && introTime < LINE_END) {
+            shapes.setColor(.12f,.08f,.17f,1);
+            shapes.rect(95,36,290,44);
+            shapes.setColor(.84f,.47f,.68f,1);
+            shapes.rect(95,79,290,1);
+        }
+        shapes.end();
+        batch.begin();
+        caption.draw(batch, "P1", solo ? 435 : 380, 31);
+        if (!solo) caption.draw(batch, "P2", 435, 31);
+        drawHealth(8, 1, player1Health);
+        if (!solo) drawHealth(150, 2, player2Health);
+        batch.draw(coinSprite, 294, 224, 12, 12);
+        caption.draw(batch, "Coins " + coins, 310, 235);
+        batch.draw(eggSprite, 390, 222, 12, 15);
+        caption.draw(batch, "Eggs " + eggs, 406, 235);
         renderStageControls();
+        if (!clear) caption.draw(batch, (ranked ? "Ranked " : "Practice ") + formatTime(elapsedMillis()), 184, 249);
+
+        if (clear) {
+            if (victoryTime >= .9f) drawResults();
+        
+        } else if (introTime >= ZOOM_END && introTime < LINE_END) {
+            caption.draw(batch, "Taylor Swift", 30, 67, 420, Align.center, false);
+            caption.draw(batch, "you remember it all too well", 30, 50, 420, Align.center, false);
+        } else if (introTime < 0) {
+            caption.draw(batch, checkpointNotice > 0 ? "Checkpoint" : stageHint(), 7, 218);
+        }
         batch.end();
     }
 
@@ -259,6 +345,10 @@ public class Main extends ApplicationAdapter {
         if (!Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) return false;
         pointer.set(Gdx.input.getX(), Gdx.input.getY());
         viewport.unproject(pointer);
+        if (clear && victoryTime >= .9f) {
+            if (boardButton.contains(pointer.x,pointer.y)) { requestScores(null,null); return true; }
+            if (ranked && submitButton.contains(pointer.x,pointer.y)) { promptScore(); return true; }
+        }
         if (pauseButton.contains(pointer.x, pointer.y)) {
             togglePause();
             return true;
@@ -336,31 +426,109 @@ public class Main extends ApplicationAdapter {
         int pixels = Math.round(healthFill.getWidth() * fraction);
         if (pixels > 0) batch.draw(healthFill, x + 19, 248, 57 * fraction, 6,
             0, 0, pixels, healthFill.getHeight(), false, false);
-        missionFont.draw(batch, "P" + player + " " + hp + "/" + MAX_HEALTH, x + 83, 255);
+        caption.draw(batch, "P" + player + " " + hp + "/" + MAX_HEALTH, x + 83, 255);
+    }
+
+    private void drawResults() {
+        controlFont.draw(batch, "CONCERT RECLAIMED!", 100, 174, 280, Align.center, false);
+        caption.draw(batch, (ranked ? "Ranked  " : "Practice  ") + formatTime(finishedMillis),
+            100, 150, 280, Align.center, false);
+        drawControl(boardButton,restartTexture,"LEADERBOARD");
+        if (ranked) drawControl(submitButton,restartTexture,"SUBMIT TIME");
+        caption.draw(batch,boardStatus,110,99,260,Align.left,true);
+        for (int i=0; i<scoreRows.length; i++) caption.draw(batch,scoreRows[i],110,83-i*8);
+    }
+
+    private void promptScore() {
+        if (scoresBusy) return;
+        Gdx.input.getTextInput(new Input.TextInputListener() {
+            public void input(String name) {
+                if (!name.trim().matches("[A-Za-z0-9 _-]{1,24}")) {
+                    boardStatus = "Use 1-24 letters, numbers, spaces, - or _.";
+                    return;
+                }
+                Gdx.input.getTextInput(new Input.TextInputListener() {
+                    public void input(String code) { requestScores(name.trim(),code); }
+                    public void canceled() {}
+                },"Group code","","Code");
+            }
+            public void canceled() {}
+        },solo ? "Player name" : "Team name","","Name");
+    }
+
+    private void requestScores(String name, String code) {
+        if (scoresBusy) return;
+        scoresBusy = true;
+        boardStatus = "Connecting...";
+        int requestRun = runNumber;
+        Leaderboard.request(solo ? "solo" : "coop",finishedMillis,name,code)
+            .whenComplete((response,error) -> Gdx.app.postRunnable(() -> {
+                if (exitPending || requestRun != runNumber) return;
+                scoresBusy = false;
+                if (error != null) { boardStatus = "Connection failed. Try again."; return; }
+                if (response.statusCode() != 200) {
+                    boardStatus = response.statusCode() == 403 ? "Incorrect group code." : "Server rejected the request.";
+                    return;
+                }
+                scoreRows = response.body().lines().limit(10).toArray(String[]::new);
+                boardStatus = (solo ? "Solo" : "Co-op") + (scoreRows.length == 0 ? "  |  No scores yet" : "  |  Top 10");
+            }));
+    }
+
+    private void drawVictory() {
+        for (int i = 0; i < 84; i++) {
+            float age = victoryTime - (i % 14) * .13f;
+            if (age < 0 || age > 3.8f) continue;
+            float x = (i * 137) % 480 + 11 * MathUtils.sin(age * 5 + i);
+            float y = 268 - age * (45 + (i % 5) * 8);
+            switch (i % 3) {
+                case 0 -> shapes.setColor(1f,.79f,.28f,1);
+                case 1 -> shapes.setColor(.98f,.36f,.68f,1);
+                default -> shapes.setColor(.43f,.79f,1f,1);
+            }
+            shapes.rect(x,y,3,5);
+        }
+        if (victoryTime < .9f) return;
+        shapes.setColor(.14f,.09f,.20f,1);
+        shapes.rect(100,3,280,187);
+        shapes.setColor(1f,.79f,.28f,1);
+        shapes.rect(100,188,280,2);
     }
 
     private void update(float delta) {
-        if (gameCompleted) {
-            if (Gdx.input.isKeyJustPressed(Input.Keys.R)) resetRound();
+        if (Gdx.input.isKeyJustPressed(Input.Keys.R)) { resetRound(); return; }
+        if (startedAt == 0) startedAt = System.nanoTime();
+        checkpointNotice = Math.max(0, checkpointNotice-delta);
+        if (introTime >= 0) {
+            updateConcertIntro(delta);
             return;
         }
-        if (player1Health == 0 && player2Health == 0) {
-            if (Gdx.input.isKeyJustPressed(Input.Keys.R)) {
-                coins = coinsAtStageStart;
-                loadStage(currentStage, false);
+        TaylorBoss boss = arena.taylor;
+        boolean bossActive = boss != null && !clear && (player1Health > 0 || player2Health > 0);
+        if (bossActive) {
+            boss.observePlayers(player1Health > 0 ? player1Bounds : null,
+                player2Health > 0 ? player2Bounds : null,
+                (player1Health > 0 && player1.stunned()) || (player2Health > 0 && player2.stunned()));
+            boss.step(delta);
+            if (boss.roarPulse()) {
+                float origin = boss.body.x+boss.body.width/2;
+                if (player1Health > 0) player1.receiveRoar(origin);
+                if (player2Health > 0) player2.receiveRoar(origin);
             }
-            return;
+            boss.prepareStageDrop(delta, player1Health > 0 ? player1Bounds : null,
+                player2Health > 0 ? player2Bounds : null);
         }
-        if (transitionTimer >= 0f) {
-            transitionTimer -= delta;
-            if (transitionTimer <= 0f) {
-                if (currentStage < LAST_STAGE) loadStage(currentStage + 1, true);
-                else { gameCompleted = true; transitionTimer = -1f; }
-            }
-            return;
-        }
-        player1Invulnerability = Math.max(0f, player1Invulnerability - delta);
-        player2Invulnerability = Math.max(0f, player2Invulnerability - delta);
+        map.updateStagePlatforms(delta, boss, player1, player2);
+        if (bossActive) boss.placeStageDrop(map);
+        if (clear) return;
+        player1Invulnerability = Math.max(
+            0f, player1Invulnerability - delta
+        );
+
+        player2Invulnerability = Math.max(
+            0f, player2Invulnerability - delta
+        );
+
         if (player1Health > 0) {
             player1.updateWithPlatforms(delta, map.getPlatforms());
             player1.writeBounds(player1Bounds);
@@ -369,18 +537,85 @@ public class Main extends ApplicationAdapter {
             player2.updateWithPlatforms(delta, map.getPlatforms());
             player2.writeBounds(player2Bounds);
         }
-        if (player1Health > 0) handleInstrument(0, player1, player1Bounds, Input.Keys.NUM_1, Input.Keys.NUM_2);
-        if (player2Health > 0) handleInstrument(1, player2, player2Bounds, Input.Keys.H, Input.Keys.J);
-        // Keep the boss encounter for the final stage.
-        if (!arena.won) {
-            if (player1Health > 0 && player2Health > 0) arena.step(delta, player1Bounds, player2Bounds);
-            else if (player1Health > 0) arena.step(delta, player1Bounds);
-            else if (player2Health > 0) arena.step(delta, player2Bounds);
+
+        map.bridge(player1Bounds, player2Bounds, solo);
+        if (!map.locked) {
+            player1.limitX(Map.GATE);
+            player2.limitX(Map.GATE);
+            player1.writeBounds(player1Bounds);
+            player2.writeBounds(player2Bounds);
+        }
+        if (!map.doorOpen) {
+            player1.limitX(Map.SAFE);
+            player2.limitX(Map.SAFE);
+            player1.writeBounds(player1Bounds);
+            player2.writeBounds(player2Bounds);
+        }
+        player1.armed |= map.locked && player1Bounds.overlaps(guitar1);
+        player2.armed |= !solo && map.locked && player2Bounds.overlaps(guitar2);
+        if (player1Bounds.y < -32 || (!solo && player2Bounds.y < -32)) {
+            if (dockCollectibles != null || !invincible()) { retry(); return; }
+            rescueFromFall(player1, player1Bounds);
+            if (!solo) rescueFromFall(player2, player2Bounds);
+        }
+        float focus = solo ? player1Bounds.x : (player1Bounds.x + player2Bounds.x) / 2;
+        cameraZoom = solo ? 1 : MathUtils.clamp((Math.abs(player1Bounds.x - player2Bounds.x) + 88) / 480f, 1, Map.WIDTH / 480f);
+        float halfView = 240 * cameraZoom;
+        cameraX = MathUtils.clamp(focus + 12, halfView, Map.WIDTH - halfView);
+        if (arena.bossSpawned) {
+            cameraZoom = 1;
+            cameraX = Map.WIDTH - 240;
+            player1.carry(Math.max(0, Map.SAFE - player1Bounds.x));
+            player1.writeBounds(player1Bounds);
+            if (!solo) {
+                player2.carry(Math.max(0, Map.SAFE - player2Bounds.x));
+                player2.writeBounds(player2Bounds);
+            }
+        }
+        arena.collectTrumpet(player1, player1Bounds);
+        if (!solo) arena.collectTrumpet(player2, player2Bounds);
+        if (player1.armed) handleWeapon(player1, Input.Keys.NUM_1, Input.Keys.NUM_2);
+        if (player2.armed) handleWeapon(player2, Input.Keys.H, Input.Keys.J);
+        // Update enemies using living players as targets.
+        if (player1Health > 0 && player2Health > 0) {
+            arena.step(delta, player1Bounds, player2Bounds);
+        } else if (player1Health > 0) {
+            arena.step(delta, player1Bounds);
+        } else if (player2Health > 0) {
+            arena.step(delta, player2Bounds);
         }
 
+        if (allHaveTrumpets()) {
+            SpeakerCrossing crossing = map.crossing;
+            arena.shots.removeIf(crossing::hit);
+            crossing.advance(delta, player1Bounds, player2Bounds);
+            player1.carry(crossing.dx1);
+            player2.carry(crossing.dx2);
+            player1.writeBounds(player1Bounds);
+            player2.writeBounds(player2Bounds);
+            if (crossing.pulse) click.play(.6f);
+            map.doorOpen = crossing.done;
+            if (crossing.done && !bossDemo() && dockCollectibles == null) saveDockCheckpoint();
+            if (crossing.done && !arena.bossSpawned && onStage(player1, player1Bounds)
+                && (solo || onStage(player2, player2Bounds))) {
+                startConcertIntro();
+                return;
+            }
+            if (arena.won) {
+                finishedMillis = elapsedMillis();
+                clear = true;
+                victoryTime = 0;
+                gold.play(.8f);
+                return;
+            }
+        }
+
+        // Player 1 collision and health
         if (player1Health > 0) {
-            boolean hit = arena.hits(player1Bounds) || player1Bounds.overlaps(hazard);
-            if (player1Invulnerability == 0f && hit) {
+            boolean hit = arena.hits(player1Bounds)
+               ;
+
+            if (!invincible() && player1Invulnerability == 0f && hit) {
                 player1Health--;
                 player1Invulnerability = DAMAGE_COOLDOWN;
             }

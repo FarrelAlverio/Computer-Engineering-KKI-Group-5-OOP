@@ -44,6 +44,7 @@ public final class YeezkiMenu extends Game {
     public final MenuSelection selection = new MenuSelection();
     private Music music;
     private float elapsed;
+    private boolean ranked;
     private boolean menuActive = true;
 
     public YeezkiMenu(Supplier<? extends ApplicationListener> gameplayFactory) {
@@ -53,6 +54,7 @@ public final class YeezkiMenu extends Game {
         menuActive = true;
         elapsed = 0;
         selection.reset();
+        ranked = false;
         if (Gdx.files.internal("opening_v2/title.mp3").exists()) {
             music = Gdx.audio.newMusic(Gdx.files.internal("opening_v2/title.mp3"));
             music.setLooping(true); music.setVolume(.75f); music.play();
@@ -204,6 +206,7 @@ public final class YeezkiMenu extends Game {
             if(selection.playerCount()==1)panel(0,360);else{panel(0,55);panel(1,665);}
             button("BACK","nav",40,29,165,56,.42f,()->navigate(new ModePage()));
             boolean ready=selection.allReady();
+            button(ranked?"RANKED ON":"RANKED OFF","nav",910,29,270,56,.42f,()->{ranked=!ranked;rebuild();});
             button("START GAME",ready?"rose":"muted",445,19,390,80,.64f,ready?YeezkiMenu.this::startGame:null);
             text(ready?"ALL READY":"CONFIRM TO START",850,29,385,55,WHITE,.37f);
         }
@@ -231,8 +234,10 @@ public final class YeezkiMenu extends Game {
     private final class GameplayBridge extends ScreenAdapter {
         private ApplicationListener gameplay;
         @Override public void show(){gameplay=gameplayFactory.get();
-            if (gameplay instanceof com.finprooop.game.Main)
-                ((com.finprooop.game.Main) gameplay).setExitToMenu(YeezkiMenu.this::create);
+            if (gameplay instanceof com.finprooop.game.Main main) {
+                main.setExitToMenu(YeezkiMenu.this::create);
+                main.setRanked(ranked);
+            }
             gameplay.create();}
         @Override public void render(float delta){gameplay.render();}
         @Override public void resize(int w,int h){if(gameplay!=null)gameplay.resize(w,h);}
