@@ -2,10 +2,8 @@ package com.finprooop.game;
 
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.Input;
+import com.badlogic.gdx.audio.Sound;
 import com.badlogic.gdx.audio.Music;
-import com.badlogic.gdx.graphics.Texture;
-import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Align;
@@ -20,11 +18,6 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Random;
 
 import static com.finprooop.game.Collectible.Kind.COIN;
 import static com.finprooop.game.Collectible.Kind.EASTER_EGG;
@@ -59,49 +52,29 @@ public class Main extends ApplicationAdapter {
 
     private final Rectangle player1Bounds = new Rectangle();
     private final Rectangle player2Bounds = new Rectangle();
-    private final Rectangle hazard = new Rectangle(254, 48, 28, 14);
-    private final Random random = new Random();
+
 
     private FitViewport viewport;
     private ShapeRenderer shapes;
     private SpriteBatch batch;
     private TextureRegion coinSprite;
     private TextureRegion eggSprite;
-    private Hud hud;
-    private Arena arena;
-    private final boolean[] ownsTrumpet = new boolean[2];
-    private final boolean[] equippedTrumpet = new boolean[2];
-    private Map map;
-    private Player player1;
-    private Player player2;
-    private Collectible[] collectibles;
-
-    private int player1Health = MAX_HEALTH;
-    private int player2Health = MAX_HEALTH;
-    private int coins;
-    private int eggs;
-    private float player1Invulnerability;
-    private float player2Invulnerability;
-
-    // Stage, mission and visual additions.
     private StageVisuals visuals;
+    private StageVisuals concertVisuals;
+    private boolean[] dockCollectibles;
+    private int dockCoins, dockEggs;
+    private boolean dockTrumpet1, dockTrumpet2;
+    private float checkpointNotice;
+    private float introTime = -1;
+    private float entranceCameraX, entranceZoom, entranceX1, entranceX2;
+    private static final float WALK_END = .8f, ZOOM_END = 1.5f, LINE_END = 3.5f, INTRO_END = 4.1f;
     private Music gameplayMusic;
-    private BitmapFont missionFont;
     private BitmapFont controlFont;
     private Texture heart, healthFrame, healthFill;
-    private int playerCount;
-    private int currentStage = 1;
-    private int targetEggs;
-    private float transitionTimer = -1f;
-    private boolean gameCompleted;
-    private int coinsAtStageStart;
-
-    // Stage controls, in the existing 480 x 270 HUD coordinates.
     private final Rectangle pauseButton = new Rectangle(304, 247, 54, 19);
     private final Rectangle restartButton = new Rectangle(360, 247, 65, 19);
     private final Rectangle exitButton = new Rectangle(427, 247, 49, 19);
     private final Vector2 pointer = new Vector2();
-    private Texture buttonPixel;
     private Texture pauseTexture, resumeTexture, restartTexture, exitTexture;
     private boolean paused, exitPending;
     private Runnable exitToMenu;
@@ -110,32 +83,48 @@ public class Main extends ApplicationAdapter {
         exitToMenu = callback;
     }
 
+
+    private Arena arena;
+    private boolean solo;
+    private Map map;
+    private boolean clear;
+    private float victoryTime;
+    private final Rectangle guitar1 = new Rectangle(718,75,16,20);
+    private final Rectangle guitar2 = new Rectangle(752,75,16,20);
+    private Sound click, gold, blue;
+    private BitmapFont caption;
+    private float cameraX, cameraZoom;
+    private Player player1;
+    private Player player2;
+    private Collectible[] collectibles;
+
+    private int player1Health = MAX_HEALTH;
+    private int player2Health = MAX_HEALTH;
+    private int coins;
+    private int eggs;
+
+    private float player1Invulnerability;
+    private float player2Invulnerability;
+
     @Override
     public void create() {
         viewport = new FitViewport(480, 270);
-        viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
         shapes = new ShapeRenderer();
         batch = new SpriteBatch();
+
         coinSprite = new TextureRegion(new Texture("collectibles/coin.png"));
         eggSprite = new TextureRegion(new Texture("collectibles/easter_egg.png"));
-        hud = new Hud();
-        map = new Map();
-        playerCount = StageVisuals.playerCount;
-        player1 = new Player(1, 50);
-        player2 = new Player(2, 406);
+
+        solo = StageVisuals.playerCount == 1;
         visuals = new StageVisuals();
-        missionFont = new BitmapFont();
-        missionFont.getData().setScale(.65f);
+        visuals.loadStage(1);
+        concertVisuals = new StageVisuals();
+        concertVisuals.loadStage(5);
         controlFont = new BitmapFont(Gdx.files.internal("menu_hd/menu_font.fnt"));
         controlFont.setUseIntegerPositions(false);
         controlFont.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         controlFont.getData().setScale(.19f);
         controlFont.setColor(Color.valueOf("FFF7F5"));
-        Pixmap pixel = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        pixel.setColor(Color.WHITE);
-        pixel.fill();
-        buttonPixel = new Texture(pixel);
-        pixel.dispose();
         pauseTexture = loadButton("pause");
         resumeTexture = loadButton("resume");
         restartTexture = loadButton("restart");
@@ -149,6 +138,15 @@ public class Main extends ApplicationAdapter {
             gameplayMusic.setVolume(.4f);
             gameplayMusic.play();
         }
+
+        map = new Map();
+
+        player1 = new Player(1, 50);
+        player2 = new Player(2, 85);
+
+        caption = new BitmapFont();
+        caption.getData().setScale(.68f);
+        click = sound("click"); gold = sound("gold"); blue = sound("horn");
         resetRound();
     }
 
@@ -225,31 +223,73 @@ public class Main extends ApplicationAdapter {
     @Override
     public void render() {
         ScreenUtils.clear(0.15f, 0.15f, 0.20f, 1f);
+
         float delta = Math.min(Gdx.graphics.getDeltaTime(), 0.033f);
         boolean controlUsed = handleStageControls();
         if (!paused && !exitPending && !controlUsed) {
             update(delta);
             visuals.update(delta);
+            concertVisuals.update(delta);
+            if (clear) victoryTime += delta;
         }
+
         viewport.apply();
+        viewport.getCamera().viewportWidth = 480;
+        viewport.getCamera().viewportHeight = 270;
+        viewport.getCamera().position.set(240,135,0);
+        viewport.getCamera().update();
         batch.setProjectionMatrix(viewport.getCamera().combined);
-        shapes.setProjectionMatrix(viewport.getCamera().combined);
         batch.begin();
-        visuals.background(batch);
+        float concertAlpha = bossDemo() ? 1 : smooth((map.crossing.lift.x-(Map.SAFE-map.crossing.lift.width)+72)/72);
+        if (concertAlpha < 1) visuals.background(batch);
+        if (concertAlpha > 0) {
+            batch.setColor(1,1,1,concertAlpha);
+            concertVisuals.background(batch);
+            batch.setColor(Color.WHITE);
+        }
         batch.end();
+        float winBlend = clear ? smooth(victoryTime/.9f) : 0;
+        float left = player1Health > 0 ? player1Bounds.x : player2Bounds.x;
+        float right = player1Health > 0 ? player1Bounds.x+player1Bounds.width : player2Bounds.x+player2Bounds.width;
+        if (player2Health > 0) {
+            left = Math.min(left,player2Bounds.x);
+            right = Math.max(right,player2Bounds.x+player2Bounds.width);
+        }
+        float winZoom = Math.max(.48f,(right-left+90)/480);
+        float renderZoom = MathUtils.lerp(cameraZoom,winZoom,winBlend);
+        float renderX = MathUtils.lerp(cameraX,(left+right)/2,winBlend);
+        viewport.getCamera().viewportWidth = 480 * renderZoom;
+        viewport.getCamera().viewportHeight = 270 * renderZoom;
+        viewport.getCamera().position.set(renderX + (arena.taylor == null ? 0 : arena.taylor.cameraShake()), MathUtils.lerp(135*cameraZoom,150,winBlend) + (introTime < 0 ? 0 : 65 * (1-cameraZoom)), 0);
+        viewport.getCamera().update();
+        shapes.setProjectionMatrix(viewport.getCamera().combined);
 
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        map.render(shapes);
-        renderHazard();
+
+        map.render(shapes, arena.taylor == null ? 0 : arena.taylor.stagePlatformWarning());
+        if (!player1.armed) drawPickup(guitar1, true);
+        if (!solo && !player2.armed) drawPickup(guitar2, false);
         if (!arena.boxBroken) {
-            shapes.setColor(.6f,.4f,.2f,1f);
-            shapes.rect(arena.crate.x,arena.crate.y,arena.crate.width,arena.crate.height);
+            shapes.setColor(.65f, .4f, .2f, 1f);
+            shapes.rect(arena.crate.x, arena.crate.y, arena.crate.width, arena.crate.height);
+        }
+
+        if (arena.taylor != null) {
+            arena.taylor.draw(shapes);
+            if (introTime >= ZOOM_END && introTime < LINE_END) {
+                Rectangle boss = arena.taylor.body;
+                shapes.setColor(.14f,.10f,.19f,1);
+                shapes.rectLine(boss.x+1,boss.y+23,boss.x-6,boss.y+32,3);
+                shapes.circle(boss.x-6,boss.y+32,3,10);
+            }
         }
         for (Arena.Enemy enemy : arena.enemies) {
             shapes.setColor(1f, enemy.shooter ? .55f : .1f, .1f, 1f);
             shapes.rect(enemy.x, enemy.y, enemy.width, enemy.height);
         }
+
         shapes.setColor(1f, .2f, .2f, 1f);
+
         for (Arena.Shot shot : arena.shots) {
             shapes.rect(shot.x, shot.y, shot.width, shot.height);
         }
@@ -354,9 +394,7 @@ public class Main extends ApplicationAdapter {
             return true;
         }
         if (restartButton.contains(pointer.x, pointer.y)) {
-            coins = coinsAtStageStart;
-            gameCompleted = false;
-            loadStage(currentStage, false);
+            resetRound();
             paused = false;
             if (gameplayMusic != null) gameplayMusic.play();
             return true;
@@ -407,16 +445,6 @@ public class Main extends ApplicationAdapter {
         Rectangle r = player.getAttackBounds();
         shapes.setColor(1f, .35f, .2f, 1f);
         shapes.rect(r.x, r.y, r.width, r.height);
-    }
-
-    private void renderMissionHud() {
-        drawHealth(8, 1, player1Health);
-        if (playerCount == 2) drawHealth(150, 2, player2Health);
-        batch.draw(coinSprite, 294, 224, 12, 12);
-        missionFont.draw(batch, "Coins " + coins, 310, 235);
-        batch.draw(eggSprite, 390, 222, 12, 15);
-        missionFont.draw(batch, "Eggs " + eggs + "/" + targetEggs, 406, 235);
-        missionFont.draw(batch, "STAGE " + currentStage + " / " + LAST_STAGE, 12, 230);
     }
 
     private void drawHealth(float x, int player, int hp) {
@@ -533,6 +561,7 @@ public class Main extends ApplicationAdapter {
             player1.updateWithPlatforms(delta, map.getPlatforms());
             player1.writeBounds(player1Bounds);
         }
+
         if (player2Health > 0) {
             player2.updateWithPlatforms(delta, map.getPlatforms());
             player2.writeBounds(player2Bounds);
@@ -674,22 +703,21 @@ public class Main extends ApplicationAdapter {
 
     @Override
     public void dispose() {
+        click.dispose(); gold.dispose(); blue.dispose(); caption.dispose();
         shapes.dispose();
         batch.dispose();
         coinSprite.getTexture().dispose();
         eggSprite.getTexture().dispose();
-        hud.dispose();
         visuals.dispose();
-        missionFont.dispose();
+        concertVisuals.dispose();
+        if (gameplayMusic != null) gameplayMusic.dispose();
         controlFont.dispose();
-        buttonPixel.dispose();
+        heart.dispose();
+        healthFrame.dispose();
+        healthFill.dispose();
         pauseTexture.dispose();
         resumeTexture.dispose();
         restartTexture.dispose();
         exitTexture.dispose();
-        heart.dispose();
-        healthFrame.dispose();
-        healthFill.dispose();
-        if (gameplayMusic != null) gameplayMusic.dispose();
     }
 }
