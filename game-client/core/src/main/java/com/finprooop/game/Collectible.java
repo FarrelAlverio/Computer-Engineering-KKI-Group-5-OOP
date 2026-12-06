@@ -18,6 +18,7 @@ final class Collectible {
         bounds = new Rectangle(x, y, width, height);
     }
 
+    Kind kind() { return kind; }
     boolean isCollected() { return collected; }
 
     void restore(boolean collected) { this.collected = collected; }
