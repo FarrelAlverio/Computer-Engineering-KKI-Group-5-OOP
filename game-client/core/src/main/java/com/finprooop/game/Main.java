@@ -64,7 +64,8 @@ public class Main extends ApplicationAdapter {
     private float introTime = -1;
     private float entranceCameraX, entranceZoom, entranceX1, entranceX2;
     private static final float WALK_END = .8f, ZOOM_END = 1.5f, LINE_END = 5.5f, INTRO_END = 6.1f;
-    private Music gameplayMusic;
+    private Music parkourMusic, bossMusic;
+    private float bossMusicMix;
     private BitmapFont controlFont;
     private Texture heart, healthFrame, healthFill;
     private final Rectangle pauseButton = new Rectangle(304, 247, 54, 19);
@@ -137,12 +138,10 @@ public class Main extends ApplicationAdapter {
         heart = new Texture("hud/heart.png");
         healthFrame = new Texture("hud/health_bar_frame.png");
         healthFill = new Texture("hud/health_bar_fill.png");
-        if (Gdx.files.internal("opening_v2/title.mp3").exists()) {
-            gameplayMusic = Gdx.audio.newMusic(Gdx.files.internal("opening_v2/title.mp3"));
-            gameplayMusic.setLooping(true);
-            gameplayMusic.setVolume(.4f);
-            gameplayMusic.play();
-        }
+        parkourMusic = Gdx.audio.newMusic(Gdx.files.internal("music/stronger.mp3"));
+        bossMusic = Gdx.audio.newMusic(Gdx.files.internal("music/blank-space.mp3"));
+        parkourMusic.setLooping(true);
+        bossMusic.setLooping(true);
 
         map = new Map();
 
@@ -300,6 +299,7 @@ public class Main extends ApplicationAdapter {
             art.update(delta, player1Bounds, player1Health > 0 && player1.onPlatform(), solo ? null : player2Bounds, !solo && player2Health > 0 && player2.onPlatform(), arena);
             if (clear) victoryTime += delta;
         }
+        updateMusic(delta);
         ArtActors.victory = clear ? victoryTime : -1;
 
         viewport.apply();
@@ -503,7 +503,6 @@ public class Main extends ApplicationAdapter {
                     retry();
                     resumedMillis = carriedTime;
                     defeated = false;
-                    if (gameplayMusic != null) gameplayMusic.play();
                 } else if (menuButton.contains(pointer.x, pointer.y)) {
                     leaveGame();
                 }
@@ -533,7 +532,6 @@ public class Main extends ApplicationAdapter {
         if (restartButton.contains(pointer.x, pointer.y)) {
             resetRound();
             paused = false;
-            if (gameplayMusic != null) gameplayMusic.play();
             return true;
         }
         if (exitButton.contains(pointer.x, pointer.y)) {
@@ -547,7 +545,6 @@ public class Main extends ApplicationAdapter {
         freezeTimer();
         if (!clear) saveProgress(false);
         exitPending = true;
-        if (gameplayMusic != null) gameplayMusic.pause();
         if (exitToMenu != null) Gdx.app.postRunnable(exitToMenu);
         else Gdx.app.exit();
     }
@@ -561,9 +558,28 @@ public class Main extends ApplicationAdapter {
     private void togglePause() {
         paused = !paused;
         if (paused) freezeTimer();
-        if (gameplayMusic != null) {
-            if (paused) gameplayMusic.pause();
-            else gameplayMusic.play();
+    }
+
+    private void updateMusic(float delta) {
+        if (paused || defeated || exitPending || clear) {
+            parkourMusic.pause();
+            bossMusic.pause();
+            return;
+        }
+
+        float step = delta / 1.5f;
+        bossMusicMix = com.badlogic.gdx.math.MathUtils.clamp(
+            bossMusicMix + (arena.bossSpawned ? step : -step), 0f, 1f);
+        mixTrack(parkourMusic, 1f - bossMusicMix);
+        mixTrack(bossMusic, bossMusicMix);
+    }
+
+    private void mixTrack(Music track, float level) {
+        track.setVolume(.4f * level);
+        if (level <= 0f) {
+            if (track.isPlaying()) track.stop();
+        } else if (!track.isPlaying()) {
+            track.play();
         }
     }
 
@@ -951,7 +967,6 @@ public class Main extends ApplicationAdapter {
     private void showDefeat() {
         freezeTimer();
         defeated = true;
-        if (gameplayMusic != null) gameplayMusic.pause();
     }
 
     private void retry() {
@@ -1026,6 +1041,8 @@ public class Main extends ApplicationAdapter {
 
     @Override
     public void dispose() {
+        parkourMusic.dispose();
+        bossMusic.dispose();
         click.dispose(); gold.dispose(); blue.dispose(); caption.dispose();
         shapes.dispose();
         art.dispose();
@@ -1033,7 +1050,6 @@ public class Main extends ApplicationAdapter {
         coinSprite.getTexture().dispose();
         visuals.dispose();
         concertVisuals.dispose();
-        if (gameplayMusic != null) gameplayMusic.dispose();
         controlFont.dispose();
         heart.dispose();
         healthFrame.dispose();
