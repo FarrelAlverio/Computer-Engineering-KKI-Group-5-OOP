@@ -9,7 +9,14 @@ import com.finprooop.game.menu.YeezkiMenu;
 public class Lwjgl3Launcher {
     public static void main(String[] args) {
         if (StartupHelper.startNewJvmIfRequired()) return; // This handles macOS support and helps on Windows.
+        applyEnvironment("yeezki.api.baseUrl", "YEEZKI_API_URL");
+        applyEnvironment("finpro.leaderboardUrl", "YEEZKI_LEADERBOARD_URL");
         createApplication();
+    }
+
+    private static void applyEnvironment(String property, String variable) {
+        String value = System.getenv(variable);
+        if (value != null && System.getProperty(property) == null) System.setProperty(property, value);
     }
 
     private static Lwjgl3Application createApplication() {

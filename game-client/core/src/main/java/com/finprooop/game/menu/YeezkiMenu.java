@@ -64,6 +64,7 @@ public final class YeezkiMenu extends Game {
         navigate(new CoverPage());
     }
     @Override public void render() {
+        CloudAccountService.get().pumpWallet();
         if (menuActive) elapsed += Gdx.graphics.getDeltaTime();
         super.render();
     }
@@ -215,6 +216,7 @@ public final class YeezkiMenu extends Game {
         CoverPage(){super(COVER);resetLayout();
             // The real START button is baked into the video. No duplicate image button.
             hit(455,0,370,118,this::advance);
+            button("LEADERBOARD","nav",925,25,310,64,.46f,()->navigate(new LeaderboardPage()));
         }
         void advance(){selection.reset();navigate(new AccountPage());}
         @Override public void render(float delta){
@@ -222,6 +224,34 @@ public final class YeezkiMenu extends Game {
             super.render(delta);
         }
     }
+    private final class LeaderboardPage extends Page {
+        private String mode = "solo";
+        private Label scores;
+        private int request;
+        LeaderboardPage() {
+            super(BG);
+            resetLayout();
+            heading("LEADERBOARD","FASTEST COMPLETED RUNS");
+            scores = text("", 260, 110, 760, 400, WHITE, .42f);
+            button("SOLO","gold",240,520,235,52,.44f,()->load("solo"));
+            button("CO-OP","rose",520,520,235,52,.44f,()->load("coop"));
+            button("RETRY","nav",800,520,235,52,.44f,()->load(mode));
+            button("BACK","nav",40,29,165,56,.42f,()->navigate(new CoverPage()));
+            load(mode);
+        }
+        private void load(String selected) {
+            mode = selected;
+            int current = ++request;
+            scores.setText("LOADING " + mode.toUpperCase(java.util.Locale.ROOT));
+            CloudAccountService.get().loadTimes(mode, result -> {
+                if (disposed || getScreen() != this || request != current) return;
+                String rows = !result.succeeded() ? "COULD NOT LOAD SCORES. TRY AGAIN"
+                    : result.value.isBlank() ? "NO TIMES YET" : result.value;
+                scores.setText(mode.toUpperCase(java.util.Locale.ROOT) + "\n\n" + rows);
+            });
+        }
+    }
+
     private final class AccountPage extends Page {
         private enum Form { NONE, LOGIN, REGISTER }
         private Form form=Form.NONE;
@@ -320,8 +350,8 @@ public final class YeezkiMenu extends Game {
             startSavedGame(progress);
         }
         void startSavedGame(GameProgress progress){
-            int first=progress.characters!=null&&progress.characters.length>0?progress.characters[0]:0;
-            int second=progress.characters!=null&&progress.characters.length>1?progress.characters[1]:0;
+            int first=MenuSelection.savedSkin(progress,0);
+            int second=MenuSelection.savedSkin(progress,1);
             com.finprooop.game.StageVisuals.configure(progress.playerCount,first,second);
             menuActive=false;
             if(music!=null){music.stop();music.dispose();music=null;}
@@ -344,11 +374,25 @@ public final class YeezkiMenu extends Game {
         void choose(int players){selection.reset();selection.setPlayerCount(players);navigate(new SelectPage());}
     }
     private final class SelectPage extends Page {
+        private Label walletLabel;
+        private String purchaseMessage = "";
+        private int ownedMask;
         SelectPage(){super(BG);rebuild();}
+        @Override public void render(float delta) {
+            var account = CloudAccountService.get();
+            account.pumpWallet();
+            int mask = 0;
+            for (int i = 2; i < MenuSelection.characterCount(); i++)
+                if (account.owns(MenuSelection.skinId(i))) mask |= 1 << i;
+            if (mask != ownedMask) { ownedMask = mask; rebuild(); }
+            walletLabel.setText(account.isSignedIn() ? "COINS " + account.balance() + "  " + purchaseMessage : "GUEST  |  SIGN IN TO UNLOCK");
+            super.render(delta);
+        }
         void rebuild(){
             resetLayout(); heading("CHARACTER SELECT",selection.playerCount()==1?"CHOOSE YOUR COSTUME":"CHOOSE A COSTUME FOR EACH PLAYER");
             if(selection.playerCount()==1)panel(0,360);else{panel(0,55);panel(1,665);}
             button("BACK","nav",40,29,165,56,.42f,()->navigate(new ModePage()));
+            walletLabel=text("",355,102,570,34,GOLD,.36f);
             boolean ready=selection.allReady();
             button("START GAME",ready?"rose":"muted",445,19,390,80,.64f,ready?YeezkiMenu.this::startGame:null);
             text(ready?"ALL READY":"CONFIRM TO START",850,29,385,55,WHITE,.37f);
@@ -363,8 +407,20 @@ public final class YeezkiMenu extends Game {
                 arrow(p,-1,x+48,345);arrow(p,1,x+446,345);
             }
             text(selection.characterName(p).toUpperCase(java.util.Locale.ROOT),x+20,207,520,45,WHITE,.51f);
-            text(String.format("%02d / 05",selection.characterIndex(p)+1),x+20,181,520,28,SOFT,.32f);
-            button(ready?"READY":"YES",ready?"gold":"rose",x+91,124,190,55,.46f,ready?null:()->{selection.confirmCharacter(p);rebuild();});
+            text(String.format("%02d / %02d",selection.characterIndex(p)+1,MenuSelection.characterCount()),x+20,181,520,28,SOFT,.32f);
+            int index = selection.characterIndex(p);
+            String skin = MenuSelection.skinId(index);
+            int price = MenuSelection.price(index);
+            var account = CloudAccountService.get();
+            if (price > 0 && !account.owns(skin)) {
+                button("UNLOCK " + price,"rose",x+91,124,190,55,.43f,()->account.buySkin(skin,error->{
+                    if (disposed || getScreen() != this) return;
+                    purchaseMessage = error == null ? "UNLOCKED" : error.toUpperCase(java.util.Locale.ROOT);
+                    rebuild();
+                }));
+            } else {
+                button(ready?"READY":"YES",ready?"gold":"rose",x+91,124,190,55,.46f,ready?null:()->{selection.confirmCharacter(p);rebuild();});
+            }
             button("NO","nav",x+295,124,170,55,.46f,()->{selection.unlockCharacter(p);rebuild();});
         }
         void arrow(int p,int direction,float x,float y){

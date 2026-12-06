@@ -2,14 +2,27 @@ package com.finprooop.game.menu;
 
 /** Stores the independent choices for both local players. */
 public final class MenuSelection {
+    private static final String[] IDS = {"striped_jacket", "red_suit", "stunt_suit", "shutter_shades", "yeezus_mask"};
     private static final String[] CHARACTERS = {
-        "characters/01_pink_shirt.png", "characters/02_red_varsity.png",
-        "characters/03_tan_hoodie.png", "characters/04_black_puffer.png",
-        "characters/05_white_gold.png"
+        "characters/06_striped_jacket.png", "characters/07_red_suit.png",
+        "characters/08_stunt_suit.png", "characters/09_shutter_shades.png", "characters/10_yeezus_mask.png"
     };
-    private static final String[] CHARACTER_NAMES = {
-        "Pink Shirt", "Red Varsity", "Tan Hoodie", "Black Puffer", "White Gold"
-    };
+    private static final String[] CHARACTER_NAMES = {"Striped Jacket", "Red Suit", "Stunt Suit", "Shutter Shades", "Yeezus Mask"};
+    private static final int[] PRICES = {0, 0, 30, 60, 90};
+
+    public static String skinId(int index) { return IDS[index]; }
+    public static int price(int index) { return PRICES[index]; }
+    public static int savedSkin(com.finprooop.game.cloud.GameProgress progress, int player) {
+        int index = 0;
+        if (progress.skinIds != null && player < progress.skinIds.length) {
+            for (int i = 0; i < IDS.length; i++) if (IDS[i].equals(progress.skinIds[player])) index = i;
+        } else if (progress.characters != null && player < progress.characters.length) {
+            int old = progress.characters[player];
+            if (old >= 5 && old <= 9) index = old - 5;
+        }
+        return price(index) == 0 || com.finprooop.game.cloud.CloudAccountService.get().owns(skinId(index)) ? index : 0;
+    }
+
     private static final String[] WEAPONS = {
         "weapons/guitar.png", "weapons/saxophone.png", "weapons/mic.png"
     };
@@ -30,6 +43,8 @@ public final class MenuSelection {
     }
     public int characterIndex(int p) { return character[p]; }
     public int weaponIndex(int p) { return weapon[p]; }
+    public static int characterCount() { return CHARACTERS.length; }
+    public static String characterNameForIndex(int index) { return CHARACTER_NAMES[Math.floorMod(index, CHARACTER_NAMES.length)]; }
     public static String characterAssetForIndex(int index) {
         return CHARACTERS[Math.floorMod(index, CHARACTERS.length)];
     }

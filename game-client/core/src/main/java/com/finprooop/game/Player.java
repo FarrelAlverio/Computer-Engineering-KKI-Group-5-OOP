@@ -46,6 +46,9 @@ public class Player {
     private Rectangle footing;
 
     boolean onPlatform() { return grounded; }
+    float verticalSpeed() { return velocityY; }
+    /** 0..1 through the current attack, or -1 when not attacking. */
+    float attackProgress() { return attackTimer <= 0 ? -1 : 1 - attackTimer / attackDuration; }
 
     void walkIntoPosition(float stageX, float bossX) {
         x = stageX;

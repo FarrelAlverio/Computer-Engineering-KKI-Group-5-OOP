@@ -5,38 +5,22 @@ import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 import com.badlogic.gdx.utils.JsonWriter;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /** Small asynchronous HTTP client for the Vercel API; it never persists credentials locally. */
 public final class CloudApiClient {
     private static final int TIMEOUT_MS = 10_000;
     private final String baseUrl;
-    private final ExecutorService requests = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "yeezki-cloud-api");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final java.util.ArrayDeque<Runnable> requests = new java.util.ArrayDeque<>();
 
     public CloudApiClient() {
         this(System.getProperty("yeezki.api.baseUrl",
-            System.getenv().getOrDefault("YEEZKI_API_URL", "https://yezkii-backend.vercel.app/api")));
+            "https://yezkii-backend.vercel.app/api"));
     }
 
     public CloudApiClient(String baseUrl) {
-        if (baseUrl == null || baseUrl.trim().isEmpty()) throw new IllegalArgumentException("API base URL is required");
-        URI uri = URI.create(baseUrl);
-        if (!"https".equalsIgnoreCase(uri.getScheme())
-            && !("http".equalsIgnoreCase(uri.getScheme()) && ("localhost".equals(uri.getHost()) || "127.0.0.1".equals(uri.getHost())))) {
+        if (baseUrl == null || !baseUrl.matches("https://[^/\\s]+.*|http://(?:localhost|127\\.0\\.0\\.1)(?::[0-9]+)?/.*"))
             throw new IllegalArgumentException("Use HTTPS for the cloud API");
-        }
         this.baseUrl = baseUrl.replaceAll("/+$", "");
     }
 
@@ -62,14 +46,16 @@ public final class CloudApiClient {
         submit("GET", "/progress", token, null, response -> progressResult(response, callback));
     }
 
+    void wallet(String token, String body, Consumer<Result<String>> callback) {
+        submit(body == null ? "GET" : "POST", "/wallet", token, body, callback);
+    }
+
     public void loadTimes(String mode, Consumer<Result<String>> callback) {
         submit("GET", "/scores?mode=" + mode, null, null, callback);
     }
 
     private String progressJson(GameProgress progress) {
-        Json writer = new Json(JsonWriter.OutputType.json);
-        writer.setUsePrototypes(false);
-        return writer.toJson(progress);
+        return progress.encode();
     }
 
     private void sessionResult(Result<String> response, Consumer<Result<Session>> callback) {
@@ -88,47 +74,42 @@ public final class CloudApiClient {
             JsonValue root = new JsonReader().parse(response.value);
             JsonValue data = root.get("progress");
             if (data == null || data.isNull()) { callback.accept(Result.failure("No saved progress yet")); return; }
-            callback.accept(Result.success(new Json().readValue(GameProgress.class, data)));
+            callback.accept(Result.success(GameProgress.read(data)));
         } catch (RuntimeException error) { callback.accept(Result.failure("The server returned invalid saved progress")); }
     }
 
     private void submit(String method, String path, String token, String body, Consumer<Result<String>> callback) {
-        requests.execute(() -> {
-            HttpURLConnection connection = null;
-            try {
-                connection = (HttpURLConnection) URI.create(baseUrl + path).toURL().openConnection();
-                connection.setInstanceFollowRedirects(false);
-                connection.setRequestMethod(method);
-                connection.setConnectTimeout(TIMEOUT_MS);
-                connection.setReadTimeout(TIMEOUT_MS);
-                connection.setRequestProperty("Accept", "application/json");
-                if (token != null && !token.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + token);
-                if (body != null) {
-                    connection.setDoOutput(true);
-                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                    byte[] payload = body.getBytes(StandardCharsets.UTF_8);
-                    try (OutputStream output = connection.getOutputStream()) { output.write(payload); }
-                }
-                int status = connection.getResponseCode();
-                InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
-                String response = stream == null ? "" : readFully(stream);
-                if (status < 200 || status >= 300) callback.accept(Result.failure(errorMessage(response, status)));
-                else callback.accept(Result.success(response));
-            } catch (Exception error) {
-                callback.accept(Result.failure("Could not reach the cloud service: " + error.getMessage()));
-            } finally {
-                if (connection != null) connection.disconnect();
+        boolean idle = requests.isEmpty();
+        requests.add(() -> {
+            var request = new com.badlogic.gdx.Net.HttpRequest(method);
+            request.setUrl(baseUrl + path);
+            request.setTimeOut(TIMEOUT_MS);
+            request.setHeader("Accept", "application/json");
+            if (token != null) request.setHeader("Authorization", "Bearer " + token);
+            if (body != null) {
+                request.setHeader("Content-Type", "application/json; charset=utf-8");
+                request.setContent(body);
             }
+            com.badlogic.gdx.Gdx.net.sendHttpRequest(request, new com.badlogic.gdx.Net.HttpResponseListener() {
+                public void handleHttpResponse(com.badlogic.gdx.Net.HttpResponse response) {
+                    int status = response.getStatus().getStatusCode();
+                    String data = response.getResultAsString();
+                    complete(status >= 200 && status < 300 ? Result.success(data) : Result.failure(errorMessage(data, status)));
+                }
+                public void failed(Throwable error) { complete(Result.failure("Could not reach the cloud service")); }
+                public void cancelled() { complete(Result.failure("Cloud request cancelled")); }
+                private void complete(Result<String> result) {
+                    com.badlogic.gdx.Gdx.app.postRunnable(() -> {
+                        try { callback.accept(result); }
+                        finally {
+                            requests.remove();
+                            if (!requests.isEmpty()) requests.element().run();
+                        }
+                    });
+                }
+            });
         });
-    }
-
-    private String readFully(InputStream stream) throws Exception {
-        try (InputStream input = stream; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[2048];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            return output.toString(StandardCharsets.UTF_8);
-        }
+        if (idle) requests.element().run();
     }
 
     private String errorMessage(String response, int status) {

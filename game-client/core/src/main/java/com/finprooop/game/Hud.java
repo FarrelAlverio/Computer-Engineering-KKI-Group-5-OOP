@@ -13,9 +13,9 @@ final class Hud implements Disposable {
     private final Texture heart = new Texture("hud/heart.png");
     private final TextureRegion visibleFill = new TextureRegion(fill);
 
-    void render(SpriteBatch batch, TextureRegion coin, TextureRegion egg,
+    void render(SpriteBatch batch, TextureRegion coin,
                 int player1Health, int player2Health,
-                int maxHealth, int coins, int eggs) {
+                int maxHealth, int coins) {
 
         // Player 1 Health
         renderHealthBar(batch, 6, player1Health, maxHealth, "P1");
@@ -27,9 +27,6 @@ final class Hud implements Disposable {
         batch.draw(coin, 286, 242, 16, 16);
         font.draw(batch, "Coins " + coins, 307, 257);
 
-        // Easter Egg Counter
-        batch.draw(egg, 394, 241, 15, 18);
-        font.draw(batch, "Eggs " + eggs, 414, 257);
     }
 
     // Display individual player health

@@ -1,34 +1,31 @@
 package com.finprooop.game;
 
-import java.net.URI;
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Net;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
 
 final class Leaderboard {
-    private static final HttpClient CLIENT = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(5)).build();
+    record Response(int statusCode, String body) {}
 
-    static CompletableFuture<HttpResponse<String>> request(String mode, long millis, String name, String code) {
-        try {
-            String base = System.getProperty("finpro.leaderboardUrl",
-                System.getenv().getOrDefault("YEEZKI_LEADERBOARD_URL","http://localhost:8080"));
-            HttpRequest.Builder request = HttpRequest.newBuilder(
-                URI.create(base.replaceAll("/+$","")+"/scores?mode="+mode+"&version=1"))
-                .timeout(Duration.ofSeconds(8));
-            if (name != null) {
-                request.header("Content-Type","application/x-www-form-urlencoded");
-                request.POST(HttpRequest.BodyPublishers.ofString(
-                    "name="+URLEncoder.encode(name,StandardCharsets.UTF_8)+"&code="+
-                    URLEncoder.encode(code,StandardCharsets.UTF_8)+"&millis="+millis));
-            }
-            return CLIENT.sendAsync(request.build(),HttpResponse.BodyHandlers.ofString());
-        } catch (IllegalArgumentException error) {
-            return CompletableFuture.failedFuture(error);
+    static void request(String mode, long millis, String name, String code, BiConsumer<Response, Throwable> result) {
+        String base = System.getProperty("finpro.leaderboardUrl",
+            "http://localhost:8080");
+        var request = new Net.HttpRequest(name == null ? "GET" : "POST");
+        request.setUrl(base.replaceAll("/+$", "") + "/scores?mode=" + mode + "&version=1");
+        request.setTimeOut(8000);
+        if (name != null) {
+            request.setHeader("Content-Type", "application/x-www-form-urlencoded");
+            request.setContent("name=" + URLEncoder.encode(name, StandardCharsets.UTF_8)
+                + "&code=" + URLEncoder.encode(code, StandardCharsets.UTF_8) + "&millis=" + millis);
         }
+        Gdx.net.sendHttpRequest(request, new Net.HttpResponseListener() {
+            public void handleHttpResponse(Net.HttpResponse response) {
+                result.accept(new Response(response.getStatus().getStatusCode(), response.getResultAsString()), null);
+            }
+            public void failed(Throwable error) { result.accept(null, error); }
+            public void cancelled() { result.accept(null, new IllegalStateException("Request cancelled")); }
+        });
     }
 }

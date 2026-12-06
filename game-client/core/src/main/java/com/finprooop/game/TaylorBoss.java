@@ -84,7 +84,7 @@ public final class TaylorBoss {
     }
 
     boolean defeated() { return phase == phases.length; }
-    private boolean finaleAttacking() { return finaleTime >= 0 && finaleTime < FINALE_DASH_END; }
+    boolean finaleAttacking() { return finaleTime >= 0 && finaleTime < FINALE_DASH_END; }
 
     boolean stagePlatformRaised(int index) {
         if (phase == MIRROR_SHOW) {
@@ -138,6 +138,34 @@ public final class TaylorBoss {
     }
 
     void finishEntrance() { intro = 0; }
+
+    // Preview art: which runway time the boss is acting out, or -1.
+    float runwayTime() {
+        if (defeated() || intro > 0 || finaleQueued) return -1;
+        if (finaleTime >= 0 && finaleTime < FINALE_END) {
+            float t = finaleTime - FINALE_DASH_WARNING;
+            return t >= 0 && t < 2.45f ? t : -1;
+        }
+        if (phase == 1) return elapsed < 4.25f ? elapsed : -1;
+        if (phase == ENCORE) {
+            float t = elapsed - 3.2f;
+            return t >= 0 && t < 2.45f ? t : -1;
+        }
+        return -1;
+    }
+    boolean runwayHasReturn() { return phase == 1 && !(finaleTime >= 0 && finaleTime < FINALE_END); }
+    boolean reversed() { return reverse; }
+    static boolean spriteBody = true;
+    // Read-only views for the art layer.
+    int cueCount() { return count; }
+    Rectangle cueRect(int i) { return cues.get(i); }
+    int cueKind(int i) { return cues.get(i).kind.ordinal(); }
+    float phaseTime() { return elapsed; }
+    float introLeft() { return intro; }
+    boolean roaring() { return finaleQueued; }
+    float roarAge() { return roarTime; }
+    boolean inFinale() { return finaleTime >= 0 && finaleTime < FINALE_END; }
+    float finaleAge() { return finaleTime; }
 
     void step(float dt) {
         roarPulse = false;
@@ -420,7 +448,7 @@ public final class TaylorBoss {
         return false;
     }
     void draw(ShapeRenderer s) {
-        if (defeated()) return;
+        if (defeated() || PreviewArt.ON) return;
         if (finaleQueued) {
             float radius = roarTime < ROAR_WINDUP ? 18-12*roarTime/ROAR_WINDUP : 6+400*(roarTime-ROAR_WINDUP);
             float x = body.x+body.width/2, y = body.y+body.height;
@@ -459,6 +487,7 @@ public final class TaylorBoss {
                 s.rect(c.x,c.y,c.width,c.height);
             }
         }
+        if (spriteBody) return;
         s.setColor(.84f,.31f,.76f,1);
         s.rect(body.x,body.y,body.width,body.height);
         s.setColor(1,.83f,.46f,1);

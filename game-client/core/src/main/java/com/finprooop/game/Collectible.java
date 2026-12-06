@@ -6,7 +6,7 @@ import com.badlogic.gdx.math.Rectangle;
 
 final class Collectible {
     enum Kind {
-        COIN, EASTER_EGG
+        COIN
     }
 
     private final Kind kind;
@@ -32,9 +32,9 @@ final class Collectible {
         return kind;
     }
 
-    void render(SpriteBatch batch, TextureRegion coin, TextureRegion egg) {
+    void render(SpriteBatch batch, TextureRegion coin) {
         if (!collected) {
-            batch.draw(kind == Kind.COIN ? coin : egg,
+            batch.draw(coin,
                 bounds.x, bounds.y, bounds.width, bounds.height);
         }
     }

@@ -1,0 +1,17 @@
+plugins {
+    id 'com.github.xpenatan.gdx-teavm' version '1.6.2'
+}
+
+dependencies {
+    implementation project(':core')
+    implementation "com.badlogicgames.gdx:gdx:$gdxVersion"
+}
+
+gdxTeaVM {
+    assets(rootProject.file('assets').absolutePath)
+    webDefaults {
+        mainClass = 'com.finprooop.game.html.WebLauncher'
+        htmlTitle = 'YEEZKI'
+    }
+    js {}
+}

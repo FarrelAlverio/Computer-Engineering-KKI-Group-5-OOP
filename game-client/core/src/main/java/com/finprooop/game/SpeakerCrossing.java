@@ -20,6 +20,8 @@ final class SpeakerCrossing {
         dx1 = dx2 = count = travelTime = curtain = 0;
     }
 
+    int litBeats() { int n = 0; for (int i = 0; i < 4; i++) if (count > i * BEAT) n++; return n; }
+
     boolean hit(Arena.Shot shot) {
         if (shot.hostile || !shot.liftJump || shot.vx <= 0 || !shot.overlaps(switchBox)) return false;
         if (shot.musician == 1) firstLit = true;

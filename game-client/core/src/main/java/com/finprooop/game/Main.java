@@ -23,7 +23,6 @@ import com.finprooop.game.cloud.CloudAccountService;
 import com.finprooop.game.cloud.GameProgress;
 
 import static com.finprooop.game.Collectible.Kind.COIN;
-import static com.finprooop.game.Collectible.Kind.EASTER_EGG;
 
 public class Main extends ApplicationAdapter {
     private long startedAt, resumedMillis, finishedMillis;
@@ -54,16 +53,17 @@ public class Main extends ApplicationAdapter {
     private ShapeRenderer shapes;
     private SpriteBatch batch;
     private TextureRegion coinSprite;
-    private TextureRegion eggSprite;
     private StageVisuals visuals;
+    private PreviewArt art;
     private StageVisuals concertVisuals;
     private boolean[] dockCollectibles;
-    private int dockCoins, dockEggs;
+    private String coinRunId;
+    private int dockCoins;
     private boolean dockTrumpet1, dockTrumpet2;
     private float checkpointNotice;
     private float introTime = -1;
     private float entranceCameraX, entranceZoom, entranceX1, entranceX2;
-    private static final float WALK_END = .8f, ZOOM_END = 1.5f, LINE_END = 3.5f, INTRO_END = 4.1f;
+    private static final float WALK_END = .8f, ZOOM_END = 1.5f, LINE_END = 5.5f, INTRO_END = 6.1f;
     private Music gameplayMusic;
     private BitmapFont controlFont;
     private Texture heart, healthFrame, healthFill;
@@ -72,7 +72,12 @@ public class Main extends ApplicationAdapter {
     private final Rectangle exitButton = new Rectangle(427, 247, 49, 19);
     private final Vector2 pointer = new Vector2();
     private Texture pauseTexture, resumeTexture, restartTexture, exitTexture;
-    private boolean paused, exitPending;
+    private boolean paused, exitPending, defeated;
+    private final Rectangle checkpointButton = new Rectangle(105,101,135,32);
+    private final Rectangle menuButton = new Rectangle(247,101,128,32);
+    private static final float SECOND_LINE = 3.5f;
+    private static final String FIRST_DIALOG = "So it's gonna be forever";
+    private static final String SECOND_DIALOG = "Or it's gonna go down in flames.";
     private Runnable exitToMenu;
     private GameProgress cloudProgressToResume;
 
@@ -102,7 +107,6 @@ public class Main extends ApplicationAdapter {
     private int player1Health = MAX_HEALTH;
     private int player2Health = MAX_HEALTH;
     private int coins;
-    private int eggs;
 
     private float player1Invulnerability;
     private float player2Invulnerability;
@@ -114,10 +118,10 @@ public class Main extends ApplicationAdapter {
         batch = new SpriteBatch();
 
         coinSprite = new TextureRegion(new Texture("collectibles/coin.png"));
-        eggSprite = new TextureRegion(new Texture("collectibles/easter_egg.png"));
 
         solo = StageVisuals.playerCount == 1;
         visuals = new StageVisuals();
+        art = new PreviewArt();
         visuals.loadStage(1);
         concertVisuals = new StageVisuals();
         concertVisuals.loadStage(5);
@@ -153,15 +157,15 @@ public class Main extends ApplicationAdapter {
     }
 
     private void restoreProgress(GameProgress progress) {
+        if (progress.runId != null) coinRunId = progress.runId;
         map.locked = map.doorOpen = map.crossing.done = true;
         map.crossing.lift.x = Map.SAFE - map.crossing.lift.width;
         player1.armed = player1.hasTrumpet = true;
         player2.armed = player2.hasTrumpet = !solo;
         for (int i = 0; i < collectibles.length; i++) {
-            boolean collected = i < progress.collected.length && progress.collected[i];
+            boolean collected = progress.collected.length != 7 && i < progress.collected.length && progress.collected[i];
             collectibles[i].restore(collected);
             if (collected && collectibles[i].kind() == COIN) coins++;
-            if (collected && collectibles[i].kind() == EASTER_EGG) eggs++;
         }
         captureDockCheckpoint();
         retry();
@@ -177,6 +181,10 @@ public class Main extends ApplicationAdapter {
         progress.playerCount = solo ? 1 : 2;
         progress.characters = solo ? new int[] {StageVisuals.selectedCharacter(0)}
             : new int[] {StageVisuals.selectedCharacter(0), StageVisuals.selectedCharacter(1)};
+        progress.runId = coinRunId;
+        progress.skinIds = new String[progress.playerCount];
+        for (int i = 0; i < progress.playerCount; i++)
+            progress.skinIds[i] = com.finprooop.game.menu.MenuSelection.skinId(StageVisuals.selectedCharacter(i));
         progress.collected = dockCollectibles.clone();
         progress.completed = completed;
         progress.finishedMillis = elapsedMillis();
@@ -200,12 +208,15 @@ public class Main extends ApplicationAdapter {
     }
 
     private void resetRound() {
+        defeated = false;
+        coinRunId = java.util.UUID.randomUUID().toString();
         arena = new Arena(solo, map.crossing.lift);
         map.locked = map.doorOpen = false;
         map.rebuild();
         clear = false;
         victoryTime = 0;
         startedAt = resumedMillis = finishedMillis = 0;
+        art.reset();
         runNumber++;
         scoreRows = new String[0];
         boardStatus = "";
@@ -233,16 +244,38 @@ public class Main extends ApplicationAdapter {
         player2Invulnerability = 0f;
 
         coins = 0;
-        eggs = 0;
 
         collectibles = new Collectible[] {
-            new Collectible(COIN, 106, 54, 14, 14),
-            new Collectible(COIN, 155, 54, 14, 14),
-            new Collectible(COIN, 250, 77, 14, 14),
-            new Collectible(COIN, 368, 110, 14, 14),
-            new Collectible(COIN, 565, 83, 14, 14),
-            new Collectible(EASTER_EGG, 181, 113, 15, 18),
-            new Collectible(EASTER_EGG, 378, 114, 15, 18)
+            new Collectible(COIN, 40, 48, 14, 14),
+            new Collectible(COIN, 75, 48, 14, 14),
+            new Collectible(COIN, 110, 48, 14, 14),
+            new Collectible(COIN, 145, 48, 14, 14),
+            new Collectible(COIN, 175, 48, 14, 14),
+            new Collectible(COIN, 205, 90, 14, 14),
+            new Collectible(COIN, 230, 90, 14, 14),
+            new Collectible(COIN, 304, 152, 14, 14),
+            new Collectible(COIN, 286, 152, 14, 14),
+            new Collectible(COIN, 322, 152, 14, 14),
+            new Collectible(COIN, 354, 59, 14, 14),
+            new Collectible(COIN, 374, 59, 14, 14),
+            new Collectible(COIN, 430, 78, 14, 14),
+            new Collectible(COIN, 446, 78, 14, 14),
+            new Collectible(COIN, 462, 78, 14, 14),
+            new Collectible(COIN, 530, 97, 14, 14),
+            new Collectible(COIN, 546, 97, 14, 14),
+            new Collectible(COIN, 562, 97, 14, 14),
+            new Collectible(COIN, 635, 103, 14, 14),
+            new Collectible(COIN, 665, 103, 14, 14),
+            new Collectible(COIN, 729, 75, 14, 14),
+            new Collectible(COIN, 770, 75, 14, 14),
+            new Collectible(COIN, 820, 48, 14, 14),
+            new Collectible(COIN, 912, 48, 14, 14),
+            new Collectible(COIN, 1000, 48, 14, 14),
+            new Collectible(COIN, 1120, 48, 14, 14),
+            new Collectible(COIN, 1172, 48, 14, 14),
+            new Collectible(COIN, 1232, 82, 14, 14),
+            new Collectible(COIN, 1325, 112, 14, 14),
+            new Collectible(COIN, 1390, 112, 14, 14),
         };
 
         Gdx.graphics.setTitle("YEEZKI | Ranked Speedrun");
@@ -255,16 +288,19 @@ public class Main extends ApplicationAdapter {
 
     @Override
     public void render() {
+        CloudAccountService.get().pumpWallet();
         ScreenUtils.clear(0.15f, 0.15f, 0.20f, 1f);
 
         float delta = Math.min(Gdx.graphics.getDeltaTime(), 0.033f);
         boolean controlUsed = handleStageControls();
-        if (!paused && !exitPending && !controlUsed) {
+        if (!paused && !defeated && !exitPending && !controlUsed) {
             update(delta);
             visuals.update(delta);
             concertVisuals.update(delta);
+            art.update(delta, player1Bounds, player1Health > 0 && player1.onPlatform(), solo ? null : player2Bounds, !solo && player2Health > 0 && player2.onPlatform(), arena);
             if (clear) victoryTime += delta;
         }
+        ArtActors.victory = clear ? victoryTime : -1;
 
         viewport.apply();
         viewport.getCamera().viewportWidth = 480;
@@ -274,8 +310,8 @@ public class Main extends ApplicationAdapter {
         batch.setProjectionMatrix(viewport.getCamera().combined);
         batch.begin();
         float concertAlpha = smooth((map.crossing.lift.x-(Map.SAFE-map.crossing.lift.width)+72)/72);
-        if (concertAlpha < 1) visuals.background(batch);
-        if (concertAlpha > 0) {
+        if (PreviewArt.ON || concertAlpha < 1) art.backdrop(batch, cameraX);
+        if (!PreviewArt.ON && concertAlpha > 0) {
             batch.setColor(1,1,1,concertAlpha);
             concertVisuals.background(batch);
             batch.setColor(Color.WHITE);
@@ -296,38 +332,42 @@ public class Main extends ApplicationAdapter {
         viewport.getCamera().position.set(renderX + (arena.taylor == null ? 0 : arena.taylor.cameraShake()), MathUtils.lerp(135*cameraZoom,150,winBlend) + (introTime < 0 ? 0 : 65 * (1-cameraZoom)), 0);
         viewport.getCamera().update();
         shapes.setProjectionMatrix(viewport.getCamera().combined);
+        batch.setProjectionMatrix(viewport.getCamera().combined);
+        batch.begin();
+        art.world(batch, map, player1Bounds.x + player1Bounds.width / 2, arena.taylor, concertAlpha);
+        batch.end();
 
         shapes.begin(ShapeRenderer.ShapeType.Filled);
 
         map.render(shapes, arena.taylor == null ? 0 : arena.taylor.stagePlatformWarning());
-        if (!player1.armed) drawPickup(guitar1, true);
-        if (!solo && !player2.armed) drawPickup(guitar2, false);
-        if (!arena.boxBroken) {
+        if (!PreviewArt.ON && !player1.armed) drawPickup(guitar1, true);
+        if (!PreviewArt.ON && !solo && !player2.armed) drawPickup(guitar2, false);
+        if (!PreviewArt.ON && !arena.boxBroken) {
             shapes.setColor(.65f, .4f, .2f, 1f);
             shapes.rect(arena.crate.x, arena.crate.y, arena.crate.width, arena.crate.height);
         }
 
         if (arena.taylor != null) {
             arena.taylor.draw(shapes);
-            if (introTime >= ZOOM_END && introTime < LINE_END) {
+            if (!PreviewArt.ON && introTime >= ZOOM_END && introTime < LINE_END) {
                 Rectangle boss = arena.taylor.body;
                 shapes.setColor(.14f,.10f,.19f,1);
                 shapes.rectLine(boss.x+1,boss.y+23,boss.x-6,boss.y+32,3);
                 shapes.circle(boss.x-6,boss.y+32,3,10);
             }
         }
-        for (Arena.Enemy enemy : arena.enemies) {
+        for (Arena.Enemy enemy : PreviewArt.ON ? java.util.List.<Arena.Enemy>of() : arena.enemies) {
             shapes.setColor(1f, enemy.shooter ? .55f : .1f, .1f, 1f);
             shapes.rect(enemy.x, enemy.y, enemy.width, enemy.height);
         }
 
         shapes.setColor(1f, .2f, .2f, 1f);
 
-        for (Arena.Shot shot : arena.shots) {
+        for (Arena.Shot shot : PreviewArt.ON ? java.util.List.<Arena.Shot>of() : arena.shots) {
             shapes.rect(shot.x, shot.y, shot.width, shot.height);
         }
 
-        for (Rectangle trumpet : arena.trumpets) {
+        for (Rectangle trumpet : PreviewArt.ON ? java.util.List.<Rectangle>of() : arena.trumpets) {
             shapes.setColor(.2f, 1f, .3f, 1f);
             shapes.rect(
                 trumpet.x,
@@ -338,11 +378,11 @@ public class Main extends ApplicationAdapter {
         }
 
         if (player1Health > 0) {
-            if (player1.isAttacking() && !player1.usesTrumpet) renderAttack(player1);
+            if (!PreviewArt.ON && player1.isAttacking() && !player1.usesTrumpet) renderAttack(player1);
         }
 
         if (player2Health > 0) {
-            if (player2.isAttacking() && !player2.usesTrumpet) renderAttack(player2);
+            if (!PreviewArt.ON && player2.isAttacking() && !player2.usesTrumpet) renderAttack(player2);
         }
 
         shapes.end();
@@ -353,12 +393,30 @@ public class Main extends ApplicationAdapter {
         float hop = clear && victoryTime < .55f ? 16*MathUtils.sin(MathUtils.PI*victoryTime/.55f) : 0;
         player1Bounds.y += hop;
         player2Bounds.y += hop;
+        if (PreviewArt.ON) {
+            art.boss.cuesBack(batch, arena.taylor, map);
+            art.actors.crate(batch, arena);
+            if (!player1.armed) art.actors.guitarPickup(batch, guitar1, true);
+            if (!solo && !player2.armed) art.actors.guitarPickup(batch, guitar2, false);
+            art.actors.trumpets(batch, arena);
+            art.actors.enemies(batch, arena);
+            art.boss.boss(batch, arena.taylor, introTime, WALK_END, ZOOM_END, LINE_END);
+        }
         if (player1Health > 0) visuals.player(batch, player1, player1Bounds, 0);
         if (player2Health > 0) visuals.player(batch, player2, player2Bounds, 1);
+        if (PreviewArt.ON) {
+            if (player1Health > 0) art.actors.playerFx(batch, player1, player1Bounds);
+            if (player2Health > 0) art.actors.playerFx(batch, player2, player2Bounds);
+        }
         player1Bounds.y -= hop;
         player2Bounds.y -= hop;
         for (Collectible item : collectibles) {
-            item.render(batch, coinSprite, eggSprite);
+            item.render(batch, coinSprite);
+        }
+        if (PreviewArt.ON) {
+            art.actors.shots(batch, arena);
+            art.boss.cuesFront(batch, arena.taylor, map);
+            art.boss.crowd(batch);
         }
 
         batch.end();
@@ -369,16 +427,16 @@ public class Main extends ApplicationAdapter {
         batch.setProjectionMatrix(viewport.getCamera().combined);
         shapes.setProjectionMatrix(viewport.getCamera().combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        if (arena.taylor != null && !clear) {
+        if (!PreviewArt.ON && arena.taylor != null && !clear) {
             shapes.setColor(.25f,.18f,.26f,1);
             shapes.rect(7,198,145,5);
             shapes.setColor(.94f,.39f,.70f,1);
             shapes.rect(7,198,145f*arena.taylor.hp/arena.taylor.maxHp,5);
         }
         if (clear) drawVictory();
-        drawWeaponBadge(solo ? 435 : 380, player1);
-        if (!solo) drawWeaponBadge(435, player2);
-        if (introTime >= ZOOM_END && introTime < LINE_END) {
+        if (!PreviewArt.ON) drawWeaponBadge(solo ? 435 : 380, player1);
+        if (!PreviewArt.ON && !solo) drawWeaponBadge(435, player2);
+        if (!PreviewArt.ON && introTime >= ZOOM_END && introTime < LINE_END) {
             shapes.setColor(.12f,.08f,.17f,1);
             shapes.rect(95,36,290,44);
             shapes.setColor(.84f,.47f,.68f,1);
@@ -386,31 +444,72 @@ public class Main extends ApplicationAdapter {
         }
         shapes.end();
         batch.begin();
+        if (PreviewArt.ON) {
+            art.hud.players(batch, caption, solo, player1, player2, player1Health, player2Health, MAX_HEALTH);
+            if (!clear) art.hud.timer(batch, caption, "RANKED", formatTime(elapsedMillis()));
+            if (arena.taylor != null && !clear && introTime < 0)
+                art.hud.boss(batch, caption, arena.taylor.title().replace("Taylor Swift", "TAYLOR SWIFT").replaceAll(" {2,}", "  "), arena.taylor.hp / (float) arena.taylor.maxHp);
+            if (introTime < SECOND_LINE) {
+                art.hud.textbox(batch, caption, introTime, ZOOM_END, SECOND_LINE, SECOND_LINE, "TAYLOR SWIFT", FIRST_DIALOG);
+            } else {
+                art.hud.textbox(batch, caption, introTime - (SECOND_LINE - ZOOM_END), ZOOM_END,
+                    LINE_END - (SECOND_LINE - ZOOM_END), INTRO_END - (SECOND_LINE - ZOOM_END), "TAYLOR SWIFT", SECOND_DIALOG);
+            }
+        } else {
         caption.draw(batch, "P1", solo ? 435 : 380, 31);
         if (!solo) caption.draw(batch, "P2", 435, 31);
         drawHealth(8, 1, player1Health);
         if (!solo) drawHealth(150, 2, player2Health);
+        }
         batch.draw(coinSprite, 294, 224, 12, 12);
         caption.draw(batch, "Coins " + coins, 310, 235);
-        batch.draw(eggSprite, 390, 222, 12, 15);
-        caption.draw(batch, "Eggs " + eggs, 406, 235);
-        renderStageControls();
-        if (!clear) caption.draw(batch, "Ranked " + formatTime(elapsedMillis()), 184, 249);
+        if (!defeated) renderStageControls();
+        if (!PreviewArt.ON && !clear) caption.draw(batch, "Ranked " + formatTime(elapsedMillis()), 184, 249);
 
         if (clear) {
             if (victoryTime >= .9f) drawResults();
         
-        } else if (introTime >= ZOOM_END && introTime < LINE_END) {
+        } else if (!PreviewArt.ON && introTime >= ZOOM_END && introTime < LINE_END) {
             caption.draw(batch, "Taylor Swift", 30, 67, 420, Align.center, false);
-            caption.draw(batch, "you remember it all too well", 30, 50, 420, Align.center, false);
+            caption.draw(batch, introTime < SECOND_LINE ? FIRST_DIALOG : SECOND_DIALOG, 30, 50, 420, Align.center, false);
         } else if (introTime < 0) {
-            caption.draw(batch, checkpointNotice > 0 ? "Checkpoint" : stageHint(), 7, 218);
+            caption.draw(batch, checkpointNotice > 0 ? "Checkpoint" : stageHint(), 7, PreviewArt.ON ? 229 : 218);
+        }
+        if (defeated) {
+            batch.end();
+            Gdx.gl.glEnable(com.badlogic.gdx.graphics.GL20.GL_BLEND);
+            Gdx.gl.glBlendFunc(com.badlogic.gdx.graphics.GL20.GL_SRC_ALPHA, com.badlogic.gdx.graphics.GL20.GL_ONE_MINUS_SRC_ALPHA);
+            shapes.begin(ShapeRenderer.ShapeType.Filled);
+            shapes.setColor(0,0,0,.70f);
+            shapes.rect(0,0,480,270);
+            shapes.end();
+            Gdx.gl.glDisable(com.badlogic.gdx.graphics.GL20.GL_BLEND);
+            batch.begin();
+            caption.draw(batch, "RUN INTERRUPTED", 0, 165, 480, Align.center, false);
+            drawControl(checkpointButton,restartTexture,"LAST CHECKPOINT");
+            drawControl(menuButton,exitTexture,"MAIN MENU");
         }
         batch.end();
     }
 
     private boolean handleStageControls() {
         if (exitPending) return true;
+        if (defeated) {
+            if (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
+                pointer.set(Gdx.input.getX(), Gdx.input.getY());
+                viewport.unproject(pointer);
+                if (checkpointButton.contains(pointer.x, pointer.y)) {
+                    long carriedTime = elapsedMillis();
+                    retry();
+                    resumedMillis = carriedTime;
+                    defeated = false;
+                    if (gameplayMusic != null) gameplayMusic.play();
+                } else if (menuButton.contains(pointer.x, pointer.y)) {
+                    leaveGame();
+                }
+            }
+            return true;
+        }
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             togglePause();
             return true;
@@ -438,18 +537,30 @@ public class Main extends ApplicationAdapter {
             return true;
         }
         if (exitButton.contains(pointer.x, pointer.y)) {
-            if (!clear) saveProgress(false);
-            exitPending = true;
-            if (gameplayMusic != null) gameplayMusic.pause();
-            if (exitToMenu != null) Gdx.app.postRunnable(exitToMenu);
-            else Gdx.app.exit(); // Standalone Main fallback.
+            leaveGame();
             return true;
         }
         return false;
     }
 
+    private void leaveGame() {
+        freezeTimer();
+        if (!clear) saveProgress(false);
+        exitPending = true;
+        if (gameplayMusic != null) gameplayMusic.pause();
+        if (exitToMenu != null) Gdx.app.postRunnable(exitToMenu);
+        else Gdx.app.exit();
+    }
+
+    private void freezeTimer() {
+        if (startedAt == 0 || clear) return;
+        resumedMillis = elapsedMillis();
+        startedAt = 0;
+    }
+
     private void togglePause() {
         paused = !paused;
+        if (paused) freezeTimer();
         if (gameplayMusic != null) {
             if (paused) gameplayMusic.pause();
             else gameplayMusic.play();
@@ -529,7 +640,7 @@ public class Main extends ApplicationAdapter {
         boardStatus = "Connecting...";
         int requestRun = runNumber;
         CloudAccountService account = CloudAccountService.get();
-        if (account.isSignedIn()) {
+        if (account.isSignedIn() || name == null) {
             account.loadTimes(solo ? "solo" : "coop", result -> {
                 if (exitPending || requestRun != runNumber) return;
                 scoresBusy = false;
@@ -538,8 +649,8 @@ public class Main extends ApplicationAdapter {
             });
             return;
         }
-        Leaderboard.request(solo ? "solo" : "coop",finishedMillis,name,code)
-            .whenComplete((response,error) -> Gdx.app.postRunnable(() -> {
+        Leaderboard.request(solo ? "solo" : "coop",finishedMillis,name,code,
+            (response,error) -> Gdx.app.postRunnable(() -> {
                 if (exitPending || requestRun != runNumber) return;
                 scoresBusy = false;
                 if (error != null) { boardStatus = "Connection failed. Try again."; return; }
@@ -552,7 +663,7 @@ public class Main extends ApplicationAdapter {
     }
 
     private void showScores(String rows) {
-        scoreRows = rows.lines().limit(10).toArray(String[]::new);
+        scoreRows = rows.isBlank() ? new String[0] : rows.strip().split("\\r?\\n");
         boardStatus = (solo ? "Solo" : "Co-op") + (scoreRows.length == 0 ? "  |  No scores yet" : "  |  Top 10");
     }
 
@@ -636,7 +747,7 @@ public class Main extends ApplicationAdapter {
         player1.armed |= map.locked && player1Bounds.overlaps(guitar1);
         player2.armed |= !solo && map.locked && player2Bounds.overlaps(guitar2);
         if (player1Bounds.y < -32 || (!solo && player2Bounds.y < -32)) {
-            retry();
+            showDefeat();
             return;
         }
         float focus = solo ? player1Bounds.x : (player1Bounds.x + player2Bounds.x) / 2;
@@ -717,15 +828,19 @@ public class Main extends ApplicationAdapter {
             }
         }
 
-        if (player1Health == 0 || (!solo && player2Health == 0)) { retry(); return; }
-        // Collectibles can be collected by either player.
-        for (Collectible item : collectibles) {
+        if (player1Health == 0 || (!solo && player2Health == 0)) {
+            showDefeat();
+            return;
+        }
+        // Both players share one set of collectible IDs.
+        for (int i = 0; i < collectibles.length; i++) {
+            Collectible item = collectibles[i];
             if (player1Health > 0) {
-                collectItem(item, player1Bounds);
+                collectItem(item, i, player1Bounds);
             }
 
             if (player2Health > 0) {
-                collectItem(item, player2Bounds);
+                collectItem(item, i, player2Bounds);
             }
         }
     }
@@ -741,13 +856,13 @@ public class Main extends ApplicationAdapter {
         }
     }
 
-    private void collectItem(Collectible item, Rectangle playerBounds) {
+    private void collectItem(Collectible item, int coinId, Rectangle playerBounds) {
         Collectible.Kind collected = item.tryCollect(playerBounds);
 
         if (collected == COIN) {
             coins++;
-        } else if (collected == EASTER_EGG) {
-            eggs++;
+            CloudAccountService.get().collectCoin(coinRunId, coinId);
+
         }
     }
 
@@ -795,7 +910,6 @@ public class Main extends ApplicationAdapter {
 
     private void captureDockCheckpoint() {
         dockCoins = coins;
-        dockEggs = eggs;
         dockTrumpet1 = player1.usesTrumpet;
         dockTrumpet2 = player2.usesTrumpet;
         dockCollectibles = new boolean[collectibles.length];
@@ -834,6 +948,12 @@ public class Main extends ApplicationAdapter {
         }
     }
 
+    private void showDefeat() {
+        freezeTimer();
+        defeated = true;
+        if (gameplayMusic != null) gameplayMusic.pause();
+    }
+
     private void retry() {
         if (dockCollectibles != null) {
             map.resetStagePlatforms();
@@ -848,7 +968,6 @@ public class Main extends ApplicationAdapter {
             player2Health = solo ? 0 : MAX_HEALTH;
             player1Invulnerability = player2Invulnerability = DAMAGE_COOLDOWN;
             coins = dockCoins;
-            eggs = dockEggs;
             for (int i=0; i<collectibles.length; i++) collectibles[i].restore(dockCollectibles[i]);
             arena.shots.clear();
             arena.taylor = null;
@@ -871,7 +990,12 @@ public class Main extends ApplicationAdapter {
             arena.startConcert();
             return;
         }
-        if (!allHaveTrumpets()) { resetRound(); return; }
+        if (!allHaveTrumpets()) {
+            String retryRunId = coinRunId;
+            resetRound();
+            coinRunId = retryRunId;
+            return;
+        }
         map.rebuild();
         clear = false;
         player1.respawnAt(Map.CHECKPOINT,48);
@@ -904,9 +1028,9 @@ public class Main extends ApplicationAdapter {
     public void dispose() {
         click.dispose(); gold.dispose(); blue.dispose(); caption.dispose();
         shapes.dispose();
+        art.dispose();
         batch.dispose();
         coinSprite.getTexture().dispose();
-        eggSprite.getTexture().dispose();
         visuals.dispose();
         concertVisuals.dispose();
         if (gameplayMusic != null) gameplayMusic.dispose();

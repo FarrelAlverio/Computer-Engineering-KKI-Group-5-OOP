@@ -33,3 +33,13 @@ CREATE TABLE IF NOT EXISTS game_best_times (
 );
 
 CREATE INDEX IF NOT EXISTS game_best_times_rank ON game_best_times (mode, millis, account_id);
+
+ALTER TABLE game_accounts ADD COLUMN IF NOT EXISTS coin_balance integer NOT NULL DEFAULT 0;
+ALTER TABLE game_accounts ADD COLUMN IF NOT EXISTS unlocked_skins text[] NOT NULL DEFAULT '{}';
+
+CREATE TABLE IF NOT EXISTS game_coin_pickups (
+    account_id bigint NOT NULL REFERENCES game_accounts(id) ON DELETE CASCADE,
+    run_id uuid NOT NULL,
+    coin_id integer NOT NULL CHECK (coin_id BETWEEN 0 AND 29),
+    PRIMARY KEY (account_id, run_id, coin_id)
+);

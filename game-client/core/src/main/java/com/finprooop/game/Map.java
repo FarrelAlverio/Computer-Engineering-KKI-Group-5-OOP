@@ -97,6 +97,8 @@ public class Map {
         if (height == 0) platforms.remove(platform);
     }
 
+    Rectangle stage(int i) { return stages[i]; }
+
     float stageSurface(float left, float right) {
         float top = STAGE_FLOOR;
         for (Rectangle stage : stages)
@@ -109,12 +111,13 @@ public class Map {
     public List<Rectangle> getPlatforms() { return platforms; }
     public void render(ShapeRenderer s, int platformWarning) {
         for (Rectangle slab : platforms) {
+            if (PreviewArt.covers(slab) || (PreviewArt.ON && slab == crossing.lift)) continue;
             s.setColor(.23f,.29f,.43f,1);
             s.rect(slab.x,slab.y,slab.width,slab.height);
             s.setColor(.78f,.88f,.96f,1);
             s.rect(slab.x,slab.y + Math.max(0,slab.height - 3),slab.width,Math.min(3,slab.height));
         }
-        for (int i=0;i<stages.length;i++) {
+        for (int i=0;i<stages.length && !PreviewArt.ON;i++) {
             if ((platformWarning & (1<<i)) == 0) continue;
             Rectangle panel = stages[i];
             s.setColor(1,.65f,.15f,1);
@@ -126,6 +129,6 @@ public class Map {
         s.rect(LEVER,103,65,3);
         if (!locked) s.rect(GATE, 24, 7, 170);
         s.setColor(1,.75f,.12f,1);
-        crossing.draw(s);
+        if (!PreviewArt.ON) crossing.draw(s);
     }
 }
