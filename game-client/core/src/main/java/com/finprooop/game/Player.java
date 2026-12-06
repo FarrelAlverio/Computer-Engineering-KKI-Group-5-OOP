@@ -8,11 +8,10 @@ import com.badlogic.gdx.math.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 
-
 public class Player {
     private static final float PLAYER_WIDTH = 24;
     private static final float PLAYER_HEIGHT = 32;
-    private static final float WORLD_WIDTH = 480;
+    private static final float WORLD_WIDTH = Map.WIDTH;
 
     private final int playerNumber;
     private final float startX;
@@ -24,9 +23,61 @@ public class Player {
     private final float height = PLAYER_HEIGHT;
 
     private final float speed = 180;
+    private float stunTime, knockback;
+    boolean stunned() { return stunTime > 0; }
+    void receiveRoar(float origin) {
+        float offset = x+width/2-origin;
+        float direction = offset == 0 ? (playerNumber == 1 ? -1 : 1) : Math.signum(offset);
+        knockback = direction*250;
+        velocityY = 210;
+        grounded = false;
+        footing = jumpSource = null;
+        dashTimer = attackTimer = 0;
+        stunTime = .6f;
+    }
     private float velocityY = 0;
     private final float gravity = -900;
     private final float jumpForce = 400;
+
+    boolean armed;
+    boolean hasTrumpet;
+    boolean usesTrumpet;
+    Rectangle jumpSource;
+    private Rectangle footing;
+
+    boolean onPlatform() { return grounded; }
+
+    void walkIntoPosition(float stageX, float bossX) {
+        x = stageX;
+        y = 112;
+        facingRight = x+width/2 < bossX;
+        velocityY = dashTimer = attackTimer = 0;
+        updateBounds();
+    }
+
+    void carry(float dx) { x += dx; updateBounds(); }
+
+    void rideStagePlatform(Rectangle platform, float height) {
+        if (footing == platform ||
+            (height > 0 && grounded && platform.height == 0 && Math.abs(y-platform.y) < .01f &&
+             x+width > platform.x && x < platform.x+platform.width)) {
+            y = platform.y+height;
+            footing = platform;
+            updateBounds();
+        }
+    }
+
+    void limitX(float maximum) {
+        x = Math.min(x, maximum - width);
+        updateBounds();
+    }
+
+    void respawnAt(float newX, float newY) {
+        respawn();
+        x = newX;
+        y = newY;
+        updateBounds();
+    }
 
     private boolean grounded = true;
 
@@ -53,7 +104,6 @@ public class Player {
 
     private final Rectangle bounds = new Rectangle();
     private final Rectangle attackBounds = new Rectangle();
-    private CharacterAnimation characterAnimation;
 
     public Player() {
         this(1, 50);
@@ -86,14 +136,14 @@ public class Player {
             dashKey = Input.Keys.G;
 
         } else {
-            // Player 2: Arrow Keys, M attack, N dash
+            // Player 2: Arrow Keys, N attack, M dash
             facingRight = false;
 
             leftKey = Input.Keys.LEFT;
             rightKey = Input.Keys.RIGHT;
             jumpKey = Input.Keys.UP;
-            attackKey = Input.Keys.M;
-            dashKey = Input.Keys.N;
+            attackKey = Input.Keys.N;
+            dashKey = Input.Keys.M;
         }
 
         updateBounds();
@@ -123,8 +173,9 @@ public class Player {
         dashCooldown = Math.max(0, dashCooldown - delta);
         attackTimer = Math.max(0, attackTimer - delta);
 
-        boolean movingLeft = Gdx.input.isKeyPressed(leftKey);
-        boolean movingRight = Gdx.input.isKeyPressed(rightKey);
+        boolean canAct = !stunned();
+        boolean movingLeft = canAct && Gdx.input.isKeyPressed(leftKey);
+        boolean movingRight = canAct && Gdx.input.isKeyPressed(rightKey);
 
         float direction = 0;
 
@@ -138,14 +189,15 @@ public class Player {
         }
 
         // Player Jump
-        if (Gdx.input.isKeyJustPressed(jumpKey) && grounded) {
+        if (canAct && Gdx.input.isKeyJustPressed(jumpKey) && grounded) {
+            jumpSource = footing;
             velocityY = jumpForce;
             grounded = false;
         }
 
         // Player Dash
         if (
-            Gdx.input.isKeyJustPressed(dashKey)
+            canAct && Gdx.input.isKeyJustPressed(dashKey)
                 && dashCooldown <= 0
         ) {
             dashTimer = dashDuration;
@@ -153,13 +205,16 @@ public class Player {
         }
 
         // Player Attack
-        if (Gdx.input.isKeyJustPressed(attackKey)) {
+        if (canAct && armed && Gdx.input.isKeyJustPressed(attackKey)) {
             attackTimer = attackDuration;
             attackHit = false;
         }
 
         // Horizontal Movement
-        if (dashTimer > 0) {
+        if (!canAct) {
+            x = Math.max(Map.SAFE,Math.min(Map.WIDTH-width,x+knockback*(stunTime/.6f)*delta));
+            stunTime = Math.max(0,stunTime-delta);
+        } else if (dashTimer > 0) {
             x += (facingRight ? 1 : -1) * dashSpeed * delta;
             dashTimer = Math.max(0, dashTimer - delta);
 
@@ -175,6 +230,7 @@ public class Player {
 
         grounded = false;
 
+        footing = null;
         // Platform Collision
         if (velocityY <= 0) {
             for (Rectangle platform : platforms) {
@@ -194,6 +250,8 @@ public class Player {
                     y = platform.y + platform.height;
                     velocityY = 0;
                     grounded = true;
+                    footing = platform;
+                    jumpSource = null;
                     break;
                 }
             }
@@ -276,12 +334,14 @@ public class Player {
 
     // Respawn player at starting position
     public void respawn() {
+        stunTime = knockback = 0;
         x = startX;
         y = 48;
 
         velocityY = 0;
         grounded = true;
 
+        footing = jumpSource = null;
         facingRight = playerNumber == 1;
 
         dashTimer = 0;
@@ -308,7 +368,7 @@ public class Player {
         updateBounds();
 
         // Show attack range while attacking
-        if (isAttacking()) {
+        if (isAttacking() && !usesTrumpet) {
             shapes.setColor(1f, 0.35f, 0.2f, 1f);
 
             shapes.rect(
