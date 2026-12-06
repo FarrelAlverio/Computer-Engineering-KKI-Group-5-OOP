@@ -4,7 +4,7 @@ From the game-client directory, start the server with Java 21 and Gradle.
 
 ```powershell
 $env:YEEZKI_GROUP_CODE = 'choose-your-group-code'
-.\gradlew.bat :leaderboard-server:run
+.\gradlew.bat :leaderboard-server:runLeaderboard
 ```
 
 The local game uses `http://localhost:8080` by default. For shared play, run one server behind an HTTPS reverse proxy. Configure `YEEZKI_BIND` and `PORT` to suit the host. Set `YEEZKI_SCORE_FILE` to a file on persistent storage and create its parent directory before starting. Give each player the HTTPS URL as `YEEZKI_LEADERBOARD_URL` (or JVM property `finpro.leaderboardUrl`). Share the group code with players who can submit scores.
